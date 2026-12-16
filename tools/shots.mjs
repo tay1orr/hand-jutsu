@@ -1,4 +1,4 @@
-// 프레임 찍기: 시험 화면(?test)에서 술식마다 인 맺기 → 발동 → (영역이면) 풀기를 정해진 시각에 찍는다.
+// 프레임 찍기: 시험 화면(?test)에서 술식마다 인 맺기 → 발동 → (영역이면) 저절로 풀리기를 정해진 시각에 찍는다.
 //   node tools/shots.mjs [내보낼 폴더] [술식 id ...]
 // 서버(tools/serve.mjs)가 먼저 떠 있어야 한다. 결과: PNG 들 + report.json(오류 · 상태)
 import fs from 'node:fs';
@@ -60,8 +60,7 @@ try {
       item.frames.push({ t: +t.toFixed(2), file: path.basename(f), mode: st.mode, tech: st.tech });
     }
     if (kind === 'domain') {
-      await p.run(`__jutsu.scene('release')`);
-      await p.run(`__jutsu.step(${1000 / FPS}, ${Math.round(0.9 * FPS)})`);
+      await p.run(`__jutsu.step(${1000 / FPS}, ${Math.round(0.9 * FPS)})`); // 3.9초에 저절로 풀리기 시작
       const st = await p.run('__jutsu.state()');
       await p.shot(path.join(OUT, `${id}_9release.png`));
       item.release = st.mode;

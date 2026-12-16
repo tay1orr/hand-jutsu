@@ -6,21 +6,22 @@ import { TECHNIQUES } from './techniques.js';
 
 const DB = 'sonkkeut-voices';
 const STORE = 'voices';
+const PICS = 'pictures'; // 수호령 대신 띄울 그림(같은 방식으로 폴더에서 고름)
 
 function openDb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => { for (const s of [STORE, PICS]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
 }
 
-async function tx(mode, fn) {
+async function tx(mode, fn, store = STORE) {
   const db = await openDb();
   return new Promise((res, rej) => {
-    const t = db.transaction(STORE, mode);
-    const out = fn(t.objectStore(STORE));
+    const t = db.transaction(store, mode);
+    const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out?.result ?? out);
     t.onerror = () => rej(t.error);
   });
@@ -41,12 +42,12 @@ export function matchTechnique(fileName) {
 }
 
 /** 폴더(또는 파일 여러 개)를 고르게 한다 */
-export function pickVoiceFiles() {
+export function pickVoiceFiles(accept = 'audio/*,.mp3,.wav,.ogg,.m4a,.webm') {
   return new Promise((res) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
-    input.accept = 'audio/*,.mp3,.wav,.ogg,.m4a,.webm';
+    input.accept = accept;
     input.setAttribute('webkitdirectory', '');
     input.style.display = 'none';
     document.body.appendChild(input);
@@ -83,6 +84,37 @@ export async function saveVoiceFiles(files) {
   return { put, skipped };
 }
 
+/** 말 사이의 긴 빈틈(0.3초 넘는 것)을 0.16초로 줄인다 — 영역은 3초 남짓이라, 외침이 그 안에 들어오게 */
+function tighten(ctx, buf) {
+  const n = Math.round(buf.sampleRate * 0.02), x = buf.getChannelData(0), rms = [];
+  for (let k = 0; (k + 1) * n <= buf.length; k++) {
+    let e = 0;
+    for (let i = k * n; i < (k + 1) * n; i++) e += x[i] * x[i];
+    rms.push(Math.sqrt(e / n));
+  }
+  const quiet = Math.max(...rms) * 0.025; // 가장 큰 소리보다 32dB 작으면 빈틈
+  const keep = [[0, buf.length]]; // 남길 자리(표본 번호)
+  for (let i = 0; i < rms.length; i++) {
+    if (rms[i] >= quiet) continue;
+    const from = i;
+    while (i < rms.length && rms[i] < quiet) i++;
+    if (from && i < rms.length && i - from > 15) {
+      keep[keep.length - 1][1] = (from + 4) * n;
+      keep.push([(i - 4) * n, buf.length]);
+    }
+  }
+  if (keep.length < 2) return buf;
+  const out = ctx.createBuffer(buf.numberOfChannels, keep.reduce((s, [a, b]) => s + b - a, 0), buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const src = buf.getChannelData(c), dst = out.getChannelData(c);
+    let at = 0;
+    keep.forEach(([a, b], k) => {
+      for (let i = a; i < b; i++) dst[at++] = src[i] * Math.min(1, k ? (i - a) / n : 1, k < keep.length - 1 ? (b - i) / n : 1); // 이은 자리는 0.02초씩 여리게
+    });
+  }
+  return out;
+}
+
 /** 담아 둔 음성을 모두 풀어 소리 엔진에 건다 */
 export async function loadVoices(audioEngine) {
   if (!audioEngine.ctx) return [];
@@ -97,7 +129,8 @@ export async function loadVoices(audioEngine) {
   for (let i = 0; i < keys.length; i++) {
     try {
       const buf = await audioEngine.ctx.decodeAudioData(vals[i].data.slice(0));
-      audioEngine.setVoice(keys[i], buf);
+      const domain = TECHNIQUES.find((t) => t.id === keys[i])?.kind === 'domain';
+      audioEngine.setVoice(keys[i], domain ? tighten(audioEngine.ctx, buf) : buf);
       ok.push(keys[i]);
     } catch (e) {
       console.warn('음성을 풀지 못함', keys[i], e);
@@ -117,5 +150,27 @@ export async function storedVoiceIds() {
     return await tx('readonly', (s) => s.getAllKeys());
   } catch {
     return [];
+  }
+}
+
+/** 그림 폴더: 파일 이름에 술식 이름이 들어 있으면 그 술식의 수호령 자리에 쓴다. 이 브라우저 안에만 남는다. */
+export async function savePictureFiles(files) {
+  const chosen = new Map();
+  for (const f of files) if (/^image\//.test(f.type) && matchTechnique(f.name)) chosen.set(matchTechnique(f.name), f);
+  for (const [id, f] of chosen) {
+    const data = await f.arrayBuffer();
+    await tx('readwrite', (s) => s.put({ type: f.type, data }, id), PICS);
+  }
+  return chosen.size;
+}
+
+export async function loadPictures(guardian) {
+  try {
+    const keys = await tx('readonly', (s) => s.getAllKeys(), PICS), vals = await tx('readonly', (s) => s.getAll(), PICS);
+    for (let i = 0; i < keys.length; i++) await guardian.setPicture(keys[i], new Blob([vals[i].data], { type: vals[i].type }));
+    return keys.length;
+  } catch (e) {
+    console.warn('그림을 불러오지 못함', e);
+    return 0;
   }
 }

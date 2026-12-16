@@ -10,13 +10,16 @@ import * as THREE from 'three';
 import { Stage } from './stage.js';
 import { AudioEngine } from './audio.js';
 import { Vision, openCamera } from './vision.js';
+import { Outline } from './outline.js';
 import { TestCam } from './testcam.js';
 import { makeCoverMapper } from './handmath.js';
 import { HandTracker } from './tracker.js';
+import { Particles } from './particles.js';
+import { Guardian } from './guardian.js';
 import { SignReader, fistAll } from './signs.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
 import { UI, accentOf } from './ui.js';
-import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds } from './voices.js';
+import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures } from './voices.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -37,8 +40,12 @@ const remembered = (() => {
   }
 })();
 const vision = new Vision({ delegate: forced || remembered || 'GPU' });
+const outline = new Outline({ delegate: forced || 'GPU' });
 const reader = new SignReader();
 const tracker = new HandTracker();
+const guardian = new Guardian(stage);
+const particles = new Particles(stage);
+const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
 const fxLayer = document.querySelector('#fxLayer');
 
 const clock = { t: 0, last: performance.now(), frozen: false };
@@ -317,14 +324,20 @@ function tick(dt) {
     if (TEST) {
       src.update(dt);
       det = src.detect();
-    } else det = vision.detect(src);
+    } else {
+      det = vision.detect(src);
+      // 사람 뒤에 무엇을 그리는 동안(맺는 중 · 펼치는 중)만 윤곽을 쉬지 않고 읽고, 그동안 몸과 윤곽을 같은 장면으로 맞춤
+      stage.setSync(S.mode === 'casting' || S.mode === 'releasing' || !!S.charge.id);
+      outline.send(src, stage.sync ? 0 : 120);
+      det.mask = outline.take();
+    }
     if (!S.map || S.map.w !== stage.size.w || S.map.h !== stage.size.h || S.map.vw !== stage.videoSize.w) {
       S.map = makeCoverMapper(stage.videoSize.w, stage.videoSize.h, stage.size.w, stage.size.h, true);
       Object.assign(S.map, { w: stage.size.w, h: stage.size.h, vw: stage.videoSize.w });
     }
     S.hands = tracker.update(det.hands, det.fresh, clock.t, dt, S.map);
     S.face = det.face ? { mouth: S.map(det.face.mouth), nose: det.face.nose && S.map(det.face.nose), raw: det.face } : null;
-    if (det.mask && det.fresh && det.maskFresh !== false) stage.setMask(det.mask.data, det.mask.w, det.mask.h);
+    if (det.mask) stage.setMask(det.mask.data, det.mask.w, det.mask.h, det.mask.frame);
   }
 
   // 2) 상태
@@ -343,6 +356,7 @@ function tick(dt) {
       S.blockId = null;
       reader.progress = 0;
       reader.current = null;
+      S.sign = { ...S.sign, id: null, progress: 0 }; // 이번 장면에 이미 읽어 둔 값도 비움(안 그러면 손을 내리는 순간 한 번 더 발동)
     }
     const id = S.mode === 'idle' && S.sign.id !== S.blockId ? S.sign.id : null;
     if (id && S.sign.progress > 0) {
@@ -361,7 +375,7 @@ function tick(dt) {
   } else if (S.mode === 'casting') {
     S.since += dt;
     const r = safe(() => S.fx.update?.(dt, frameInfo(dt)), 'update');
-    const maxT = S.tech.kind === 'domain' ? 45 : 16;
+    const maxT = S.tech.kind === 'domain' ? DOMAIN_SEC : 16;
     if (r === 'done' || r === 'error') finish(r === 'error');
     else if (S.since > maxT) release();
     else if (S.tech.kind === 'domain') {
@@ -375,6 +389,14 @@ function tick(dt) {
   }
 
   // 3) 그리기
+  const on = S.mode === 'casting';
+  guardian.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, faceX: S.face?.mouth.x });
+  // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
+  if (S.mode === 'idle') {
+    const to = S.hands.length ? 0.62 - 0.24 * (S.charge.id ? S.sign.progress : 0) : 0.88;
+    stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
+  }
+  particles.update(dt, { hands: S.hands, casting: S.mode === 'casting' || S.mode === 'releasing', charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
   stage.update(dt);
   stage.render(dt);
   ui.drawDebug(S.debug, S.hands, S.sign, stage.size, debugLine());
@@ -382,7 +404,7 @@ function tick(dt) {
 
 function debugLine() {
   const ms = vision.ms;
-  return TEST ? '시험 화면' : `손 ${ms.hands.toFixed(1)}ms(${vision.on.hands || '-'}), 사람 ${ms.seg.toFixed(1)}ms, 얼굴 ${ms.face.toFixed(1)}ms, 왕복 ${ms.round.toFixed(0)}ms, 해상도 ${Math.round((stage.scale || 1) * 100)}%`;
+  return TEST ? '시험 화면' : `손 ${ms.hands.toFixed(1)}ms(${vision.on.hands || '-'}), 윤곽 ${outline.ms.toFixed(0)}ms(${outline.on}), 얼굴 ${ms.face.toFixed(1)}ms, 왕복 ${ms.round.toFixed(0)}ms, 해상도 ${Math.round((stage.scale || 1) * 100)}%`;
 }
 
 function loop(now) {
@@ -414,8 +436,9 @@ async function start() {
       const video = await openCamera();
       S.source = video;
       stage.setVideoSource(video);
-      await vision.load(say);
+      await Promise.all([vision.load(say), outline.load()]);
     }
+    await loadPictures(guardian);
     say('술식을 준비하는 중');
     await preloadEffects(say);
     S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
@@ -446,6 +469,17 @@ async function chooseVoices(btn) {
     if (audio.ctx) await loadVoices(audio);
     ui.toast(`외침 음성 ${put.length}개를 넣었어요` + (skipped.length ? `, 이름이 안 맞는 파일 ${skipped.length}개는 건너뛰었어요` : ''), 4);
     showVoiceState();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function choosePictures(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const n = await savePictureFiles(await pickVoiceFiles('image/*'));
+    if (n) await loadPictures(guardian);
+    ui.toast(n ? `그림 ${n}장을 넣었어요` : '기술 이름이 들어간 그림 파일이 없어요', 4);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -482,6 +516,7 @@ const tools = {
     ui.toast({ high: '화질 높음', medium: '화질 보통', low: '화질 낮음(가벼움)' }[q]);
   },
   voice: (btn) => chooseVoices(btn),
+  picture: (btn) => choosePictures(btn),
   full: () => toggleFullscreen(),
 };
 
@@ -509,7 +544,7 @@ addEventListener('keydown', (e) => {
   if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
   if (byKey[k]) return trigger(byKey[k].id);
   if (k === 'Escape') return S.mode === 'casting' ? release() : cancelCharge();
-  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', f: 'full' }[k.toLowerCase()];
+  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
   if (m) tools[m]();
 });
 
@@ -546,7 +581,7 @@ window.__jutsu = {
   get source() {
     return S.source;
   },
-  vision: () => ({ on: vision.on, picked: vision.picked, ms: vision.ms, hands: vision.result.hands.length, face: vision.result.face, mask: vision.result.mask && { w: vision.result.mask.w, h: vision.result.mask.h, mean: vision.result.mask.data.reduce((a, b) => a + b, 0) / vision.result.mask.data.length } }),
+  vision: () => ({ on: { ...vision.on, seg: outline.on }, picked: vision.picked, ms: { ...vision.ms, seg: outline.ms }, hands: vision.result.hands.length, face: vision.result.face }),
   get running() {
     return S.running;
   },

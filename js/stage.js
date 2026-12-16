@@ -3,6 +3,7 @@
 // 술식 이펙트는 이 무대에 물체를 올리고, person · post 로 카메라 영상과 화면 느낌을 바꾼다.
 
 import * as THREE from 'three';
+import { MaskSmoother } from './mask.js';
 import {
   EffectComposer, Pass, EffectPass, Effect, BlendFunction,
   BloomEffect, ChromaticAberrationEffect, VignetteEffect, NoiseEffect, ToneMappingEffect, ToneMappingMode,
@@ -46,6 +47,18 @@ void main() {
     }
   }
   gl_FragColor = vec4(c, a * uOpacity);
+}`;
+
+// 카메라 장면 하나를 무대가 쓰는 그림으로 옮긴다.
+// 영상 텍스처는 색 변환 없이 올라와 그대로 쓰면 뿌옇다 → 여기서 한 번 풀고(sRGB → 선형),
+// 맨 끝 색 맞춤(NEUTRAL)이 어두운 쪽을 누르는 만큼 미리 올려 두어 카메라 본디 색이 나오게 한다.
+const CAM_FS = /* glsl */ `
+uniform sampler2D tSrc; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tSrc, vUv).rgb;
+  c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c));
+  float m = min(c.r, min(c.g, c.b));
+  gl_FragColor = vec4(c + (m < .04 ? .4 * sqrt(m) - m : .04), 1.);
 }`;
 
 // 섬광 · 색 · 확대 · 흔들림을 한 번에(맨 끝 단계)
@@ -163,7 +176,7 @@ const POST_DEFAULT = {
 };
 const PERSON_DEFAULT = {
   mode: 'camera', opacity: 1, saturation: 1, brightness: 1, contrast: 1, tint: [1, 1, 1], tintAmount: 0,
-  rim: 0, rimColor: [1, 1, 1], maskLo: 0.35, maskHi: 0.7,
+  rim: 0, rimColor: [1, 1, 1], maskLo: 0.42, maskHi: 0.78,
 };
 
 export class Stage {
@@ -206,6 +219,12 @@ export class Stage {
     this.personMesh.frustumCulled = false;
     this.personScene.add(this.personMesh);
     this.videoSize = { w: 1280, h: 720 };
+    this.camMat = new THREE.ShaderMaterial({ vertexShader: PERSON_VS, fragmentShader: CAM_FS, uniforms: { tSrc: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    this.camScene = new THREE.Scene();
+    this.camScene.add(new THREE.Mesh(this.personMesh.geometry, this.camMat));
+    this.camScene.children[0].frustumCulled = false;
+    this.frameTex = new THREE.VideoFrameTexture();
+    this.sync = this.synced = false;
 
     // 후처리
     const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
@@ -311,20 +330,33 @@ export class Stage {
 
   /** 카메라 영상(video 요소나 canvas)을 사람 층에 건다 */
   setVideoSource(el) {
-    const old = this.personMat.uniforms.tVideo.value;
-    const tex = el instanceof HTMLVideoElement ? new THREE.VideoTexture(el) : new THREE.CanvasTexture(el);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = el instanceof HTMLVideoElement ? new THREE.VideoTexture(el) : new THREE.CanvasTexture(el); // 색 변환은 CAM_FS 가 함
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
+    this.videoTex?.dispose();
     this.videoTex = tex;
     this.videoEl = el;
-    this.personMat.uniforms.tVideo.value = tex;
-    if (old && old !== tex) old.dispose?.();
     const w = el.videoWidth || el.width || 1280;
     const h = el.videoHeight || el.height || 720;
     this.videoSize = { w, h };
+    this.camRT?.dispose();
+    this.camRT = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.personMat.uniforms.tVideo.value = this.camRT.texture;
     this.updateCover();
+  }
+
+  drawCamera(tex) {
+    this.camMat.uniforms.tSrc.value = tex;
+    this.renderer.setRenderTarget(this.camRT);
+    this.renderer.render(this.camScene, this.ortho);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /** 사람을 오려 보이는 동안 켠다: 카메라 그림을 윤곽이 온 장면으로만 바꿔, 몸과 윤곽이 늘 같은 순간의 것이 되게 한다 */
+  setSync(on) {
+    this.sync = on;
+    if (!on) this.synced = false;
   }
 
   updateCover() {
@@ -335,8 +367,8 @@ export class Stage {
     this.personMat.uniforms.uCover.value.set(w / dw, h / dh, (dw - w) / (2 * dw), (dh - h) / (2 * dh));
   }
 
-  /** 사람 가림판(0~1, 위쪽 줄부터) */
-  setMask(data, w, h) {
+  /** 사람 가림판(0~1, 위쪽 줄부터) · frame 은 그 가림판을 뽑은 장면(VideoFrame, 여기서 닫음) */
+  setMask(data, w, h, frame = null) {
     let tex = this.maskTex;
     if (!tex || tex.image.width !== w || tex.image.height !== h) {
       tex?.dispose();
@@ -344,12 +376,19 @@ export class Stage {
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
       this.maskTex = tex;
-      this.personMat.uniforms.tMask.value = tex;
-      this.personMat.uniforms.uMaskTexel.value.set(1 / w, 1 / h);
     }
     tex.image.data.set(data);
     tex.needsUpdate = true;
     this.personMat.uniforms.uHasMask.value = 1;
+    if (frame) {
+      if (this.sync) {
+        this.frameTex.setFrame(frame);
+        this.drawCamera(this.frameTex);
+        this.synced = true;
+      }
+      frame.close();
+    }
+    this.maskNew = true;
   }
 
   // ---------- 이펙트가 쓰는 도구 ----------
@@ -436,6 +475,17 @@ export class Stage {
 
   update(dt) {
     this.time += dt;
+    if (this.videoTex && !this.synced && this.videoTex.version !== this.camVersion) {
+      this.camVersion = this.videoTex.version;
+      this.drawCamera(this.videoTex);
+    }
+    if (this.maskNew) {
+      // 새 윤곽이 오면 다듬어 건다(이펙트 · 입자 · 수호령도 모두 이 가림판을 함께 씀)
+      this.maskNew = false;
+      this.smoother ||= new MaskSmoother();
+      this.personMat.uniforms.tMask.value = this.smoother.run(this.renderer, this.maskTex, this.camRT.texture);
+      this.personMat.uniforms.uMaskTexel.value.copy(this.smoother.texel);
+    }
     this.tweens.update(dt);
     const P = this.postValues;
     const g = this.grade.uniforms;

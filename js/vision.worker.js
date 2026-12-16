@@ -1,4 +1,5 @@
 // 손 · 사람 · 얼굴 읽기 작업자(모듈 워커). 화면 그리기와 다른 줄에서 돌아, 인식이 오래 걸려도 화면이 멈칫하지 않는다.
+// 같은 파일로 둘을 띄운다: 손 · 얼굴(vision.js) 하나, 사람 윤곽(outline.js) 하나. 맡을 일은 tasks 로 받는다.
 // 워커에는 import map 이 통하지 않으므로 상대 경로로 부른다.
 import { FilesetResolver, HandLandmarker, ImageSegmenter, FaceDetector } from '../vendor/mediapipe/vision_bundle.mjs';
 
@@ -6,7 +7,7 @@ const BASE = new URL('../', import.meta.url).href;
 const T = {};
 let lastTs = 0;
 
-async function load({ delegate = 'GPU' }) {
+async function load({ delegate = 'GPU', tasks }) {
   const say = (text) => postMessage({ type: 'step', text });
   for (const k of ['hands', 'seg', 'face']) {
     try {
@@ -30,17 +31,15 @@ async function load({ delegate = 'GPU' }) {
       }
     }
   };
-  say('손 인식 모델을 불러오는 중');
-  [T.hands, T.handsOn] = await mk(HandLandmarker, 'hand_landmarker.task', { numHands: 2, minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
-  say('사람 오려 내기 모델을 불러오는 중');
+  if (tasks.includes('hands')) say('손 인식 모델을 불러오는 중');
+  if (tasks.includes('hands')) [T.hands, T.handsOn] = await mk(HandLandmarker, 'hand_landmarker.task', { numHands: 2, minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
   try {
-    [T.seg, T.segOn] = await mk(ImageSegmenter, 'selfie_segmenter.tflite', { outputCategoryMask: false, outputConfidenceMasks: true });
+    if (tasks.includes('seg')) [T.seg, T.segOn] = await mk(ImageSegmenter, 'selfie_segmenter.tflite', { outputCategoryMask: false, outputConfidenceMasks: true });
   } catch (e) {
     postMessage({ type: 'warn', text: '사람 오려 내기 없이 진행: ' + e });
   }
-  say('얼굴 찾기 모델을 불러오는 중');
   try {
-    [T.face, T.faceOn] = await mk(FaceDetector, 'blaze_face_short_range.tflite', { minDetectionConfidence: 0.5 });
+    if (tasks.includes('face')) [T.face, T.faceOn] = await mk(FaceDetector, 'blaze_face_short_range.tflite', { minDetectionConfidence: 0.5 });
   } catch (e) {
     postMessage({ type: 'warn', text: '얼굴 찾기 없이 진행: ' + e });
   }
@@ -53,7 +52,7 @@ function frame({ bitmap, ts, seg, face }) {
   const out = { type: 'result', ts: stamp, ms: {} };
   const transfer = [];
   let t = performance.now();
-  const r = T.hands.detectForVideo(bitmap, stamp);
+  const r = T.hands?.detectForVideo(bitmap, stamp) || {};
   out.hands = (r.landmarks || []).map((n, i) => {
     const h = (r.handedness || r.handednesses)?.[i]?.[0];
     return { n, w: r.worldLandmarks?.[i] || n, side: h?.categoryName || 'Right', score: h?.score ?? 1 };

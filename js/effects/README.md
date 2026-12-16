@@ -19,14 +19,14 @@ export default function create(env) {
     charge(p, frame) {},    // 인을 맺는 중(발동 전). p = 0~1. 인을 풀면 바로 dispose() 가 불린다.
     start(frame) {},        // 발동
     update(dt, frame) {},   // 매 장면. 'done' 을 돌려주면 끝(공격 술식). 영역은 돌려주지 않는다.
-    release() { return 0.8 },  // 풀기 시작(영역: 주먹 · Esc · 45초) — 끝맺는 연출을 시작하고 걸리는 초를 돌려준다
+    release() { return 0.8 },  // 풀기 시작(영역: 3.9초가 지나면 저절로 · 주먹 · Esc) — 끝맺는 연출을 시작하고 걸리는 초를 돌려준다
     dispose() {},           // 이 이펙트가 만든 것을 모두 치움(물체 · 단계 · 소리 · DOM)
   };
 }
 ```
 
 흐름: `create` → `charge` 여러 번 → `start` → `update` 여러 번 → (영역) `release` → `update` 몇 번 → `dispose`.
-공격 술식은 `update` 가 `'done'` 을 돌려주면 바로 `dispose`. 엔진은 영역 45초 · 공격 16초에서 끊는다.
+공격 술식은 `update` 가 `'done'` 을 돌려주면 바로 `dispose`. 엔진은 영역 3.9초(펼쳐지는 0.9초 + 3초) · 공격 16초에서 끊는다.
 이펙트에서 오류가 나면 엔진은 그 이펙트를 치우고 다음으로 넘어간다(화면이 멈추지 않게).
 
 ## frame (매 장면 엔진이 주는 것)

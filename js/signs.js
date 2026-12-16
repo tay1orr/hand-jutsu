@@ -124,8 +124,9 @@ export const SIGNS = [
 /** 술식마다 인을 유지해야 하는 시간(초) */
 export const HOLD = {
   // 두 손을 펴서 드는 것은 다른 인을 맺기 전에 저절로 거쳐 가는 자세라, 자폐원돈과는 더 오래 유지해야 한다
-  void: 0.8, shrine: 0.8, garden: 0.8, perfection: 1.4, love: 0.6,
-  purple: 0.5, fuga: 0.5, rasengan: 0.6, chidori: 0.6, clone: 0.6, fireball: 0.6,
+  // 게이지가 차는 동안 수호령이 나타나므로 1초 남짓
+  void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.7, love: 1.0,
+  purple: 0.9, fuga: 0.9, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
 };
 
 /** 이번 장면의 인별 점수(부드럽게 하기 전) */
@@ -183,11 +184,13 @@ export class SignReader {
     for (const [id, v] of Object.entries(this.smoothed)) if (v > bestV) (best = id), (bestV = v);
     const keep = this.current && (this.smoothed[this.current] || 0) > this.keep && (best === this.current || bestV < this.threshold + 0.1);
     const cand = keep ? this.current : bestV > this.threshold ? best : null;
+    this.lost = cand ? 0 : (this.lost || 0) + dt;
     if (cand && cand === this.current) this.progress = Math.min(1, this.progress + dt / (this.hold[cand] || 0.8));
     else if (cand) {
       this.current = cand;
       this.progress = dt / (this.hold[cand] || 0.8);
-    } else {
+    } else if (!(this.progress > 0.25 && this.lost < 0.45)) {
+      // 꽤 찼을 때 손이 잠깐 흔들리거나 가려지면 0.45초는 그대로 기다려 준다
       this.progress -= dt * 2.5;
       if (this.progress <= 0) {
         this.progress = 0;

@@ -1,4 +1,4 @@
-// 카메라와 손 · 사람 · 얼굴 읽기. 미디어파이프는 작업자(vision.worker.js)에서 돌고,
+// 카메라와 손 · 얼굴 읽기(사람 윤곽은 outline.js). 미디어파이프는 작업자(vision.worker.js)에서 돌고,
 // 여기서는 새 영상 장면을 보내고 돌아온 결과를 손에 들고 있다가 화면 쪽에 준다.
 // 영상은 이 컴퓨터 안에서만 처리한다(어디에도 보내지 않음).
 
@@ -25,9 +25,9 @@ export class Vision {
     this.frame = 0;
     this.lastVideoTime = -1;
     this.sentAt = 0;
-    this.result = { hands: [], mask: null, face: null, at: 0 };
+    this.result = { hands: [], face: null, at: 0 };
     this.fresh = false;
-    this.ms = { hands: 0, seg: 0, face: 0, round: 0 };
+    this.ms = { hands: 0, face: 0, round: 0 };
     this.on = {};
     this.faceLostAt = 0;
   }
@@ -56,14 +56,14 @@ export class Vision {
           else console.warn('손 인식 오류', m.text);
         } else if (m.type === 'result') this.take(m);
       };
-      w.postMessage({ type: 'load', delegate: this.delegate });
+      w.postMessage({ type: 'load', delegate: this.delegate, tasks: ['hands', 'face'] });
     });
   }
 
   take(m) {
     this.busy = false;
     const now = performance.now();
-    for (const k of ['hands', 'seg', 'face']) if (m.ms[k] !== undefined) this.ms[k] = this.ms[k] * 0.9 + m.ms[k] * 0.1;
+    for (const k of ['hands', 'face']) if (m.ms[k] !== undefined) this.ms[k] = this.ms[k] * 0.9 + m.ms[k] * 0.1;
     this.ms.round = this.ms.round * 0.9 + (now - this.sentAt) * 0.1;
     this.rounds.push(now - this.sentAt);
     if (this.rounds.length > 60) this.rounds.shift();
@@ -77,7 +77,7 @@ export class Vision {
         if (now - this.faceLostAt > 700) face = null;
       }
     }
-    this.result = { hands: m.hands, mask: m.mask || this.result.mask, maskFresh: !!m.mask, face, at: now };
+    this.result = { hands: m.hands, face, at: now };
     this.fresh = true;
   }
 
@@ -120,7 +120,7 @@ export class Vision {
       createImageBitmap(video, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' })
         .then((bitmap) => {
           this.sentAt = performance.now();
-          this.worker.postMessage({ type: 'frame', bitmap, ts: this.sentAt, seg: n % 2 === 0, face: n % 4 === 0 }, [bitmap]);
+          this.worker.postMessage({ type: 'frame', bitmap, ts: this.sentAt, face: n % 4 === 0 }, [bitmap]);
         })
         .catch(() => (this.busy = false));
     }
