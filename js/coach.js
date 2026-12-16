@@ -49,7 +49,7 @@ function line(parts, two, left) {
 /** 가장 가까운 술식 하나와 할 말. 이미 맞거나 너무 멀면 null */
 export function advise(hands) {
   const H = hands.filter((h) => (h.score ?? 1) > 0.5 && !h.covered);
-  if (!H.length || H.every((h) => h.fist > 0.7) || H.every((h) => h.dir.middle.y > 0.5)) return null; // 주먹 · 늘어뜨린 손은 쉬는 손
+  if (!H.length || H.every((h) => h.fist > 0.7) || H.every((h) => (h.raw[9].y - h.raw[0].y) / h.hsS > 0.5)) return null; // 주먹 · 늘어뜨린 손(손목이 위)은 쉬는 손
   const two = H.length >= 2, hs = H.reduce((s, h) => s + h.hsS, 0) / H.length;
   let best = null;
   for (const [id, f] of Object.entries(two ? TWO : ONE)) {
