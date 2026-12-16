@@ -4,7 +4,7 @@
 
 import { describeHand } from './handmath.js';
 
-const LOST = 0.25; // 그냥 안 보이게 된 손을 남겨 두는 시간(초)
+const LOST = 0.25; // 그냥 안 보이게 된 손을 남겨 두는 시간(초) — 손을 드문드문 읽는 컴퓨터에서는 읽는 간격에 맞춰 늘어남
 const COVERED = 1.3; // 다른 손에 가려졌다고 볼 때 남겨 두는 시간
 const BOTH = 0.6; // 두 손이 겹친 채 함께 안 보이게 됐을 때
 
@@ -15,7 +15,7 @@ const sizeOf = (n) => Math.hypot(n[0].x - n[9].x, (n[0].y - n[9].y) * 0.5625);
 
 export class HandTracker {
   constructor({ lost = LOST, covered = COVERED, both = BOTH } = {}) {
-    Object.assign(this, { lost, covered, both });
+    Object.assign(this, { lost, covered, both, base: lost, gap: 0, last: null });
     this.slots = [];
   }
 
@@ -25,6 +25,10 @@ export class HandTracker {
 
   /** 새 인식 결과를 앞의 손과 짝지음: 손목이 가까운 것끼리 */
   take(raw, now) {
+    // 손 읽는 간격(초)을 재어, 다음 결과가 오기도 전에 손이 사라진 것으로 치지 않게(멀리 벌린 두 손이 계속 끊기던 까닭)
+    if (this.last !== null) this.gap += (Math.min(1, now - this.last) - this.gap) * 0.4;
+    this.last = now;
+    this.lost = Math.min(1, Math.max(this.base, this.gap * 1.8));
     const free = [...this.slots];
     const pairs = [];
     for (const h of raw) for (const s of free) pairs.push({ h, s, d: wristGap(h, s.target) });

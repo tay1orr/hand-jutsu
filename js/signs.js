@@ -65,8 +65,14 @@ const outward = (a, b) => {
   const u = { x: ux / l, y: uy / l };
   return Math.min(dot2(a.dir.middle, u), -dot2(b.dir.middle, u));
 };
-// 손가락이 위로(손을 들어 올림)
-const upright = (h) => smooth(0.2, 0.6, -h.dir.middle.y);
+// 손가락이 위로(손을 들어 올림) — 벌리면 손이 바깥으로 기울므로 비스듬해도 됨
+const upright = (h) => smooth(0, 0.4, -h.dir.middle.y);
+// 대강 편 손: 한 손가락쯤 덜 펴져도 됨(벌린 손은 비스듬히 보여 새끼나 검지가 굽은 것처럼 읽힘)
+const spread = (h) => {
+  const v = [h.ext.index, h.ext.middle, h.ext.ring, h.ext.pinky].sort((a, b) => a - b);
+  return AND(smooth(0.3, 0.6, (v[0] + v[1]) / 2), v[2]);
+};
+const gap = (a, b, hs) => d2(a.palm, b.palm) / hs;
 
 /**
  * 인 목록. hands: 1 이면 score(손, 얼굴) · 2 이면 score(손A, 손B, 평균 손 크기 px).
@@ -88,8 +94,8 @@ export const SIGNS = [
     id: 'perfection',
     hands: 2,
     score: (a, b, hs) =>
-      // 엄지까지 활짝 편 손(open)만 — 편하게 든 두 손(엄지가 붙음)으로는 발동하지 않게
-      AND(a.open, b.open, upright(a), upright(b), far(d2(a.palm, b.palm) / hs, 2.2, 2.9), near(Math.abs(a.palm.y - b.palm.y) / hs, 1.2, 2.4)),
+      // 두 손을 펴서 벌리면 됨. 가까이 든 손은 엄지까지 벌려야 하고(편하게 든 두 손과 가름), 넓게 벌렸으면 엄지는 안 봄
+      AND(spread(a), spread(b), upright(a), upright(b), far(gap(a, b, hs), 2.2, 2.9), Math.max(Math.min(a.ext.thumb, b.ext.thumb), far(gap(a, b, hs), 3.0, 3.5)), near(Math.abs(a.palm.y - b.palm.y) / hs, 1.8, 3)),
   },
   // 새끼를 걸면 한쪽 새끼는 상대 손가락 뒤에 가려진다 → 새끼는 한 손만 또렷해도 됨(나머지 손가락은 둘 다 접음)
   // 이미 맺기 시작했으면(keep) 건 새끼가 완전히 가려져 두 주먹이 붙은 것처럼 보여도 이어 준다
@@ -129,7 +135,7 @@ export const HOLD = {
   // 두 손을 펴서 드는 것은 다른 인을 맺기 전에 저절로 거쳐 가는 자세라, 자폐원돈과는 더 오래 유지해야 한다
   // 게이지가 차는 동안 분신이 나타나므로 1초 남짓
   // 푸가는 한 손을 쥐고 한 손을 편 것이라, 입자를 가지고 놀다 실수로 나가지 않게 조금 더 길게
-  void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.7, love: 1.0,
+  void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.6, love: 1.0,
   purple: 0.9, fuga: 1.25, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
 };
 
