@@ -80,17 +80,24 @@ export class Aura {
     this.pics.set(id, t);
   }
 
-  /** id: 맺는 중이거나 펼친 술식(없으면 null) · charge 0~1 · casting 발동 뒤 · face 시전자 얼굴(화면 px, 없으면 null) */
-  update(dt, { id, charge, casting, face }) {
+  /** 모으는 그림이 따로 있으면(id~charge) 나가기 전까지는 그 그림 */
+  picture(id, launched) {
+    const t = (!launched && this.pics.get(id + '~charge')) || this.pics.get(id) || null;
+    if (this.u.tPic.value && t && t !== this.u.tPic.value && this.show > 0.5) this.flash = 1;
+    this.u.tPic.value = t;
+    this.u.uHasPic.value = t ? 1 : 0;
+  }
+
+  /** id: 맺는 중이거나 펼친 술식(없으면 null) · charge 0~1 · casting 발동 뒤 · launched 손에서 떠남 · face 시전자 얼굴(화면 px, 없으면 null) */
+  update(dt, { id, charge, casting, launched, face }) {
     const { w, h } = this.stage.size, u = this.u, ease = (v, to, sp) => v + (to - v) * (1 - Math.exp(-dt * sp));
     const fx = face ? face.x / w : 0.5, fy = face ? 1 - face.y / h : 0.62;
     const fresh = id && id !== this.id;
     if (fresh) {
       Object.assign(this, { id, show: 0, grow: 0, side: SIDE[id] || (fx > 0.54 ? -1 : 1) });
       u.uColor.value.set(accentOf(id));
-      u.tPic.value = this.pics.get(id) || null;
-      u.uHasPic.value = this.pics.has(id) ? 1 : 0;
     }
+    if (id) this.picture(id, launched);
     this.from.set(fresh ? fx : ease(this.from.x, fx, 5), fresh ? fy : ease(this.from.y, fy, 5));
     if (id && casting && !this.was) this.flash = 1;
     this.was = !!id && casting;

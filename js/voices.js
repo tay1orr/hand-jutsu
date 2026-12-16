@@ -41,6 +41,9 @@ export function matchTechnique(fileName) {
   return best;
 }
 
+/** 모으는 동안 쓸 파일이면 술식 이름표 뒤에 ~charge 를 붙인다 */
+const stageOf = (id, name) => (id && /모으기|충전/.test(name.normalize('NFC')) ? id + '~charge' : id);
+
 /** 폴더(또는 파일 여러 개)를 고르게 한다 */
 export function pickVoiceFiles(accept = 'audio/*,.mp3,.wav,.ogg,.m4a,.webm') {
   return new Promise((res) => {
@@ -77,7 +80,7 @@ export async function saveVoiceFiles(files) {
   const chosen = new Map();
   for (const f of files) {
     if (!/^audio\//.test(f.type) && !/\.(mp3|wav|ogg|m4a|webm)$/i.test(f.name)) continue;
-    const id = matchTechnique(f.name);
+    const id = stageOf(matchTechnique(f.name), f.name);
     if (!id) {
       skipped.push(f.name);
       continue;
@@ -166,7 +169,7 @@ export async function savePictureFiles(files) {
   const chosen = new Map();
   const pics = files.filter((f) => /^image\//.test(f.type));
   for (const f of pics) for (const t of TECHNIQUES) if (t.user.split(' ').filter(Boolean).some((n) => f.name.normalize('NFC').includes(n))) chosen.set(t.id, f);
-  for (const f of pics) if (matchTechnique(f.name)) chosen.set(matchTechnique(f.name), f); // 술식 이름이 먼저
+  for (const f of pics) if (matchTechnique(f.name)) chosen.set(stageOf(matchTechnique(f.name), f.name), f); // 술식 이름이 먼저
   for (const [id, f] of chosen) {
     const data = await f.arrayBuffer();
     await tx('readwrite', (s) => s.put({ type: f.type, data }, id), PICS);

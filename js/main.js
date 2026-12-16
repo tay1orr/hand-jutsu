@@ -57,6 +57,7 @@ const S = {
   fx: null,
   env: null,
   since: 0,
+  launched: false, // 두 단계 술식에서 손을 떠났는지(모으는 그림 → 나가는 그림)
   releaseAt: 0,
   fistT: 0,
   cooldown: 0,
@@ -174,8 +175,16 @@ function makeEnv(tech, seed = 1) {
     },
     audio: sfx,
     voice: {
-      has: () => audio.hasVoice(tech.id),
-      play: (opts) => playVoice(tech, opts),
+      has: (part) => audio.hasVoice(tech.id + (part ? '~' + part : '')),
+      /** part: 'charge' 면 모으는 음성(자막 없음 · 없으면 0). 나가는 음성을 틀면 모으던 음성은 멈춤 */
+      play: ({ part, ...opts } = {}) => {
+        audio.lastVoice?.stop(0.12);
+        return part ? audio.playVoice(`${tech.id}~${part}`, opts) : playVoice(tech, opts);
+      },
+    },
+    /** 손을 떠나는 순간 한 번 부른다 */
+    launch: () => {
+      S.launched = true;
     },
     ui: {
       layer: fxLayer,
@@ -289,6 +298,7 @@ function trigger(id) {
   }
   reader.reset();
   S.mode = 'casting';
+  S.launched = false;
   S.tech = tech;
   S.fx = fx;
   S.env = env;
@@ -310,6 +320,7 @@ function release() {
 function finish(immediate = false) {
   if (!S.fx) return;
   safe(() => S.fx.dispose?.(), 'dispose');
+  if (audio.hasVoice(S.tech.id + '~charge')) audio.lastVoice?.stop(0.9); // 두 단계 음성은 길어서, 술식이 끝나면 여리게 줄임
   cleanupEnv(S.env);
   stage.resetAll(immediate ? 0.05 : 0.5);
   S.blockId = S.tech?.id;
@@ -398,7 +409,7 @@ function tick(dt) {
 
   // 3) 그리기
   const on = S.mode === 'casting';
-  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, face: S.face?.mouth });
+  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, launched: S.launched, face: S.face?.mouth });
   // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
   if (S.mode === 'idle') {
     const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;

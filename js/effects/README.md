@@ -4,7 +4,7 @@
 여러 술식이 함께 쓰는 도구 · 재료는 `js/effects/_shared/` 에 둔다. `_kit.js` 는 쓰면 편한 작은 도구 모음(안 써도 됨).
 
 id: `void`(무량공처) · `shrine`(복마어주자) · `garden`(감합암예정) · `perfection`(자폐원돈과) · `love`(진안상애) ·
-`purple`(허식 자) · `fuga`(푸가) · `rasengan`(라센간) · `chidori`(치도리) · `clone`(그림자 분신술) · `fireball`(화둔 호화구술)
+`purple`(허식 자) · `fuga`(푸가) · `rasengan`(라센간) · `chidori`(치도리) · `clone`(그림자 분신술) · `fireball`(화둔 호화구술) · `swell`(너울파 — 우리 앱에서 새로 만든 기술)
 
 ## 모듈 꼴
 
@@ -60,6 +60,7 @@ export default function create(env) {
   - 코드로 만드는 효과음: `riser · boom · whoosh · shimmer · drone · crackle · chirp · slash · fire · swirl · poof · heartbeat · tick · gong · glass`(인자는 `js/audio.js`)
   - 직접 짜기: `env.audio.ctx`(AudioContext) · `env.audio.out(send, pan)`(이어 붙일 자리) · `env.audio.track(nodes, gainNode)`(끝날 때 멈춤)
 - `env.voice.has()` · `env.voice.play({gain, when})` → 외침 길이(초). 자막도 함께 뜬다. 음성 파일이 없으면 0(효과음만으로도 완성돼 있어야 함).
+  - 모으기 · 나가기 두 단계로 쓰는 술식: `env.voice.has('charge')` · `env.voice.play({part: 'charge'})` 로 모으는 음성을 틀고, 손을 떠날 때 `env.launch()`(그림이 나가는 것으로 바뀜) + `env.voice.play()`. 본보기 `swell/index.js`.
 - `env.ui.layer` 화면 위 DOM 층(글자 연출을 DOM 으로 할 때) · `env.ui.subtitle(큰 글, 작은 글, 초)`
 - `env.loadTexture('assets/x.png')` 이 이펙트 폴더 기준 그림 · `env.rand()` 씨앗 있는 난수 · `env.quality` 'high' · 'medium' · 'low'
 - `env.accent` 이 술식 색 · `env.tech` 술식 정보(이름 · 한자 · 안내 글 — `js/techniques.js`)
