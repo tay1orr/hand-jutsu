@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { CAMERA_GLSL, cameraUniforms } from '../effects/_kit.js';
 
 export const name = '손끝 기운';
-const SIDE = { high: 300, medium: 240, low: 150 }; // 입자 수 = 제곱(9만 · 5만 8천 · 2만 2천)
+const SIDE = { high: 360, medium: 290, low: 180 }; // 입자 수 = 제곱(13만 · 8만 4천 · 3만 2천)
 const TIPS = [4, 8, 12, 16, 20];
 const N = 12; // 뿜는 자리(손마다 손끝 다섯 + 손바닥)
 
@@ -79,8 +79,8 @@ void main() {
 const DRAW_VS = /* glsl */ `
 uniform sampler2D tA, tB; uniform float uAspect, uStreak, uPx, uCharge, uSide, uHands; uniform vec3 uDye;
 out vec2 q; out vec3 col;
-vec3 pal(float t) {                                       // 청록 → 파랑 → 보라 → 분홍 → 주황 → 금빛(탁한 초록은 건너뜀)
-  t = fract(t) * 6.; vec3 c[7] = vec3[7](vec3(.02, .95, .85), vec3(.03, .33, 1.), vec3(.42, .08, 1.), vec3(1., .05, .62), vec3(1., .2, .06), vec3(1., .66, .06), vec3(.02, .95, .85));
+vec3 pal(float t) {                                       // 은은한 세 톤: 새벽 하늘 → 연보라 → 옅은 금빛
+  t = fract(t) * 3.; vec3 c[4] = vec3[4](vec3(.07, .4, .9), vec3(.4, .24, .9), vec3(.95, .5, .2), vec3(.07, .4, .9));
   int i = int(t); return mix(c[i], c[i + 1], smoothstep(0., 1., fract(t)));
 }
 void main() {
@@ -95,7 +95,7 @@ void main() {
   gl_Position = vec4(2. * p.x / uAspect - 1., 1. - 2. * p.y, 0., 1.);
   float on = smoothstep(0., .06, age) * pow(1. - age, 1.35);
   vec3 c = mix(pal(B.z + .1 * age), uDye, smoothstep(.0, .75, uCharge) * .9);
-  c = mix(c, vec3(1.), .3 * smoothstep(.12, 0., age) + .12 * smoothstep(.8, 2.4, sp) + glint * .3);
+  c = mix(c, vec3(1.), .2 * smoothstep(.12, 0., age) + .08 * smoothstep(.8, 2.4, sp) + glint * .2);
   col = c * on * mix(2.3, 1., uHands) * (.5 + .7 * smoothstep(.0, .8, sp) + glint * 1.4) * w / len * (1. + len / w * .35);
 }`;
 const DRAW_FS = 'in vec2 q; in vec3 col; uniform float uGain; out vec4 o; void main() { float d = dot(q, q); if (d > 1.) discard; o = vec4(col * uGain * exp(-d * 3.2), 1.); }';
@@ -115,8 +115,8 @@ void main() {
   c *= 1. - .84 * hand * b;
   float l = max(c.r, max(c.g, c.b));
   float k = 1. - exp(-l * 1.5); vec3 hue = c / max(l, 1e-4);
-  hue = mix(hue, vec3(1.), smoothstep(1.2, 5., l) * .5);                                // 아주 짙은 속만 희게
-  o = vec4(hue * k * 1.12, k * .8);                     // 밝은 벽 앞에서도 색이 살게 뒤를 조금 덮음
+  hue = mix(hue, vec3(1.), smoothstep(1.6, 7., l) * .35);                                // 아주 짙은 속만 희게
+  o = vec4(hue * k * .92, k * .7);                     // 밝은 벽 앞에서도 색이 살게 뒤를 조금 덮음
 }`;
 
 export default function create(stage) {
@@ -148,7 +148,7 @@ export default function create(stage) {
     if (s === size) return;
     size = s; a?.dispose(); b?.dispose();
     const mk = () => new THREE.WebGLRenderTarget(s, s, { count: 2, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-    a = mk(); b = mk(); bits.instanceCount = s * s; draw.uSide.value = s; draw.uGain.value = 0.2 * (240 / s) ** 2; warm = false;
+    a = mk(); b = mk(); bits.instanceCount = s * s; draw.uSide.value = s; draw.uGain.value = 0.3 * (240 / s) ** 2; warm = false;
   }
   function stepSim(dt) {
     sim.uDt.value = dt; sim.uT.value = t; sim.tA.value = a.textures[0]; sim.tB.value = a.textures[1];
@@ -207,8 +207,8 @@ export default function create(stage) {
       dt = Math.min(dt, 0.05);
       shared.uAspect.value = w / h;
       build();
-      const gh = Math.round(Math.min(720, h * 0.62)), gw = Math.round((gh * w) / h);
-      if (glow.width !== gw || glow.height !== gh) { glow.setSize(gw, gh); draw.uPx.value = 1.05 / gh; warm = false; }
+      const gh = Math.round(Math.min(900, h * 0.8)), gw = Math.round((gh * w) / h);
+      if (glow.width !== gw || glow.height !== gh) { glow.setSize(gw, gh); draw.uPx.value = 0.62 / gh; warm = false; }
       if (!warm) {
         warm = true; // 처음부터 다 흐르고 있는 모습이게 미리 몇 초를 돌려 둠
         R.setRenderTarget(glow); R.setClearColor(0, 1); R.clear(true, false, false);

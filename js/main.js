@@ -16,6 +16,7 @@ import { makeCoverMapper } from './handmath.js';
 import { HandTracker } from './tracker.js';
 import { Aura } from './aura.js';
 import { SignReader, fistAll } from './signs.js';
+import { Coach } from './coach.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
 import { UI, accentOf } from './ui.js';
 import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures, unpack } from './voices.js';
@@ -41,6 +42,7 @@ const remembered = (() => {
 const vision = new Vision({ delegate: forced || remembered || 'GPU' });
 const outline = new Outline({ delegate: forced || 'GPU' });
 const reader = new SignReader();
+const coach = new Coach();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
 let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
@@ -402,6 +404,7 @@ function tick(dt) {
     const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;
     stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
   }
+  ui.showCoach(coach.update(S.hands, dt, S.mode !== 'idle' || !!S.charge.id || !ui.guideOn));
   ambient?.update(dt, { mode: S.mode, hands: S.hands, face: S.face, charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
   stage.update(dt);
   stage.render(dt);

@@ -17,7 +17,7 @@ export class UI {
     this.el = {
       start: $('#start'), startBtn: $('#startBtn'), startMsg: $('#startMsg'), voiceBtn: $('#voiceBtn'), voiceState: $('#voiceState'),
       tools: $('#tools'), guide: $('#guide'), charge: $('#charge'), chargeRing: $('#chargeRing'), chargeName: $('#chargeName'), chargeHint: $('#chargeHint'),
-      subtitle: $('#subtitle'), subMain: $('#subMain'), subSub: $('#subSub'), toast: $('#toast'), debug: $('#debug'), stats: $('#stats'),
+      subtitle: $('#subtitle'), subMain: $('#subMain'), subSub: $('#subSub'), toast: $('#toast'), coach: $('#coach'), debug: $('#debug'), stats: $('#stats'),
     };
     this.cards = new Map();
     this.guideOn = true;
@@ -62,6 +62,18 @@ export class UI {
     this.el.chargeRing.style.strokeDashoffset = String(100 - progress * 100);
     if (this.el.chargeName.textContent !== t.name) this.el.chargeName.textContent = t.name;
     this.el.chargeHint.textContent = progress < 1 ? '인을 맺는 중' : '발동';
+  }
+
+  /** 손가락 도움말 한 줄(안내 카드 바로 위) · 그 술식의 카드도 밝힘 */
+  showCoach(tip) {
+    const key = tip ? tip.id + tip.text : '';
+    if (key === this.coachKey) return;
+    this.coachKey = key;
+    this.el.coach.classList.toggle('on', !!tip);
+    for (const [cid, card] of this.cards) card.classList.toggle('hint', cid === tip?.id);
+    if (!tip) return;
+    this.el.coach.style.setProperty('--accent', accentOf(tip.id));
+    this.el.coach.innerHTML = `<b>${byId[tip.id].name}</b>${tip.text}`;
   }
 
   hideCharge() {
