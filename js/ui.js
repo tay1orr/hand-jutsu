@@ -12,6 +12,11 @@ const ACCENT = {
   swell: '#5fe0b8',
 };
 export const accentOf = (id) => ACCENT[id] || '#fff';
+/** 넣은 이펙트 영상의 색으로 바꿈 */
+export const setAccent = (id, color) => {
+  ACCENT[id] = color;
+  document.querySelector(`.card[data-id="${id}"]`)?.style.setProperty('--accent', color);
+};
 
 export class UI {
   constructor() {

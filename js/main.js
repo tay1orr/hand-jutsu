@@ -18,8 +18,8 @@ import { Aura } from './aura.js';
 import { SignReader, fistAll } from './signs.js';
 import { Coach } from './coach.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
-import { UI, accentOf } from './ui.js';
-import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures, unpack } from './voices.js';
+import { UI, accentOf, setAccent } from './ui.js';
+import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures, saveEffectFiles, loadEffects, unpack } from './voices.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -45,6 +45,7 @@ const reader = new SignReader();
 const coach = new Coach();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
+let effects = new Map(); // 선생님이 넣은 이펙트 영상(술식 id → { charge, main })
 let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
 const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
 const fxLayer = document.querySelector('#fxLayer');
@@ -183,6 +184,8 @@ function makeEnv(tech, seed = 1) {
       },
       stop: (fade = 0.2) => audio.lastVoice?.stop(fade),
     },
+    /** 이 술식에 넣어 둔 이펙트 영상(없으면 null) */
+    media: () => effects.get(tech.id) || null,
     /** 손을 떠나는 순간 한 번 부른다 */
     launch: () => {
       S.launched = true;
@@ -410,7 +413,7 @@ function tick(dt) {
 
   // 3) 그리기
   const on = S.mode === 'casting';
-  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, launched: S.launched, face: S.face?.mouth });
+  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, launched: on && S.launched, face: S.face?.mouth });
   // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
   if (S.mode === 'idle') {
     const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;
@@ -447,6 +450,7 @@ async function takePack() {
     const files = await unpack(b64);
     await saveVoiceFiles(files);
     await savePictureFiles(files);
+    await saveEffectFiles(files);
   } catch (e) {
     console.warn('여는 파일에 든 것을 풀지 못함', e);
   }
@@ -475,6 +479,7 @@ async function start() {
       await Promise.all([vision.load(say), outline.load()]);
     }
     await loadPictures(aura);
+    await readyEffects();
     say('술식을 준비하는 중');
     await preloadEffects(say);
     await setAmbient(params.get('light') || 'sparks');
@@ -511,11 +516,18 @@ async function chooseVoices(btn) {
   }
 }
 
+async function readyEffects() {
+  effects = await loadEffects();
+  for (const [id, m] of effects) setAccent(id, m.color);
+}
+
 async function choosePictures(btn) {
   if (btn) btn.disabled = true;
   try {
-    const n = await savePictureFiles(await pickVoiceFiles('image/*'));
+    const files = await pickVoiceFiles('image/*,video/*');
+    const n = await savePictureFiles(files);
     if (n) await loadPictures(aura);
+    if (await saveEffectFiles(files)) await readyEffects();
     ui.toast(n ? `그림 ${n}장을 넣었어요` : '기술 이름이나 캐릭터 이름이 들어간 그림 파일이 없어요', 4);
   } finally {
     if (btn) btn.disabled = false;

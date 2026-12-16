@@ -79,6 +79,7 @@ export async function saveVoiceFiles(files) {
   const put = [], skipped = [];
   const chosen = new Map();
   for (const f of files) {
+    if (/이펙트/.test(f.name.normalize('NFC'))) continue; // 이펙트 영상(webm)은 음성이 아님
     if (!/^audio\//.test(f.type) && !/\.(mp3|wav|ogg|m4a|webm)$/i.test(f.name)) continue;
     const id = stageOf(matchTechnique(f.name), f.name);
     if (!id) {
@@ -175,6 +176,51 @@ export async function savePictureFiles(files) {
     await tx('readwrite', (s) => s.put({ type: f.type, data }, id), PICS);
   }
   return chosen.size;
+}
+
+// 이펙트 영상(검은 배경): 모으기 · 나가기 둘이 다 있어야 씀
+const FX = 'effects';
+export async function saveEffectFiles(files) {
+  let n = 0;
+  for (const f of files) {
+    const id = stageOf(matchTechnique(f.name), f.name);
+    if (!id || !/^video\//.test(f.type)) continue;
+    const data = await f.arrayBuffer();
+    await tx('readwrite', (s) => s.put({ type: f.type, data }, id), FX);
+    n++;
+  }
+  return n;
+}
+
+/** 담아 둔 이펙트 영상을 바로 틀 수 있게 준비해 돌려준다: Map(술식 id → { charge, main, color }) */
+export async function loadEffects() {
+  const out = new Map();
+  try {
+    const keys = await tx('readonly', (s) => s.getAllKeys(), FX), vals = await tx('readonly', (s) => s.getAll(), FX);
+    const els = {};
+    for (let i = 0; i < keys.length; i++) {
+      const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(new Blob([vals[i].data], { type: vals[i].type })) });
+      await new Promise((res, rej) => ((v.onloadeddata = res), (v.onerror = () => rej(new Error('영상을 열지 못함: ' + keys[i])))));
+      els[keys[i]] = v;
+    }
+    for (const id of Object.keys(els)) if (els[id + '~charge']) out.set(id, { main: els[id], charge: els[id + '~charge'], color: tone(els[id + '~charge']) });
+  } catch (e) {
+    console.warn('이펙트 영상을 불러오지 못함', e);
+  }
+  return out;
+}
+
+/** 영상에서 가장 짙은 색(고리 · 카드 · 입자 색을 이펙트에 맞추려고) */
+function tone(v) {
+  const c = Object.assign(document.createElement('canvas'), { width: 64, height: 36 }), g = c.getContext('2d');
+  g.drawImage(v, 0, 0, 64, 36);
+  const d = g.getImageData(0, 0, 64, 36).data, s = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) {
+    const w = (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])) ** 2;
+    for (let k = 0; k < 3; k++) s[k] += d[i + k] * w;
+  }
+  const m = Math.max(...s) || 1;
+  return '#' + s.map((x) => Math.round(90 + 165 * (x / m)).toString(16).padStart(2, '0')).join('');
 }
 
 export async function loadPictures(aura) {

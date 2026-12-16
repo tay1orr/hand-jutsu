@@ -45,6 +45,7 @@ node tools/perf.mjs high      # 초당 프레임 재기
 - `js/tracker.js` 손 이어 따라가기(가려진 손 붙들기) · `js/handmath.js` 손 특징 · `js/signs.js` 인 판정(인을 바꾸려면 여기) · `js/handmodel.js` 가짜 손(시험)
 - `img/signs/` 안내 카드의 손 그림 — `tools/hands/poses.js` 에서 자세를 고치고 `node tools/hands/render.mjs` 로 다시 뽑음
 - `js/stage.js` 무대(three.js 세 겹 + 후처리) · `js/audio.js` 효과음 · `js/voices.js` 외침 음성 폴더
+- `js/effects/swell/video.js` 너울파에 넣어 둔 이펙트 영상(검은 배경)을 손 자리에 트는 길 — 영상은 저장소에 없고 쓰는 컴퓨터에만 담김
 - `js/coach.js` 손가락 도움말(손 모양이 거의 맞을 때 어느 손가락을 어떻게 할지 한 줄)
 - `js/ambient/sparks.js` 손에 반응하는 빛 입자(약속은 그 안의 README) · `js/aura.js` 거대한 분신
 - `js/outline.js` 사람 윤곽 읽기(손 인식과 다른 작업자 · 윤곽을 뽑은 장면을 함께 돌려줌) · `js/mask.js` 윤곽 다듬기

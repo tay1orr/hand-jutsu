@@ -1,4 +1,5 @@
 // 너울파 · 손바닥 사이로 모이는 물마루 세 겹과 물속에서 올려다보는 교실.
+import createVideo from './video.js';
 import { scene, preload as prepareStage, seed, follow, clamp, smooth } from '../_shared/stage.js';
 
 // 물비늘, 포말의 얇은 막, 흩날린 물방울을 한 장에 굽는다. 발동마다 새로 만들지 않는다.
@@ -263,6 +264,8 @@ function surface(s) {
 }
 
 export default function create(env) {
+  const media = env.media(); // 선생님이 넣은 이펙트 영상이 있으면 그것으로
+  if (media) return createVideo(env, media);
   if (!water) preload(env);
   let initial, held = 0, sound, auto = AUTO;
   // 모으는 음성은 게이지가 찰 때부터(키보드로 바로 펼치면 발동할 때부터) 한 번만
