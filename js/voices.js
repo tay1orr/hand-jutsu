@@ -4,21 +4,21 @@
 
 import { TECHNIQUES } from './techniques.js';
 
-const DB = 'sonkkeut-voices';
 const STORE = 'voices';
 const PICS = 'pictures'; // 수호령 대신 띄울 그림(같은 방식으로 폴더에서 고름)
 
-function openDb() {
+// 음성 · 그림을 따로 담고 판 번호를 적지 않는다(판을 올리면 옛 탭이 열려 있을 때 새 화면이 열리지 못하고 멈춤)
+function openDb(store) {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2);
-    r.onupgradeneeded = () => { for (const s of [STORE, PICS]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+    const r = indexedDB.open('sonkkeut-' + store);
+    r.onupgradeneeded = () => r.result.createObjectStore(store);
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
 }
 
 async function tx(mode, fn, store = STORE) {
-  const db = await openDb();
+  const db = await openDb(store);
   return new Promise((res, rej) => {
     const t = db.transaction(store, mode);
     const out = fn(t.objectStore(store));
