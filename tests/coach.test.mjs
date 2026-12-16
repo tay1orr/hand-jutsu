@@ -8,7 +8,7 @@ const map = makeCoverMapper(1280, 720, 1920, 1080, true);
 const see = (name, opt) => sceneHands(name, opt).map((h) => describeHand(h, map)).sort((a, b) => a.palm.x - b.palm.x);
 
 test('맞는 손에는 아무 말도 하지 않음', () => {
-  for (const s of ['void', 'shrine', 'garden', 'perfection', 'love', 'purple', 'fuga', 'clone']) assert.equal(advise(see(s)), null, s + ' → ' + advise(see(s))?.text);
+  for (const s of ['void', 'shrine', 'garden', 'perfection', 'love', 'purple', 'fuga', 'clone', 'swell']) assert.equal(advise(see(s)), null, s + ' → ' + advise(see(s))?.text);
 });
 test('틀린 손가락을 짚어 줌', () => {
   const void1 = see('void');

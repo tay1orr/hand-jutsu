@@ -30,6 +30,10 @@ const TWO = {
     const [open, fist] = a.flat >= b.flat ? [a, b] : [b, a];
     return [...all(open), ...want(fist, []), say(far(d2(fist.palm, open.wrist) / hs, 1.9, 2.6), '두 손을 더 벌려요')];
   },
+  swell: (a, b, hs) => {
+    const [u, d] = a.palm.y < b.palm.y ? [a, b] : [b, a];
+    return [...all(a), ...all(b), say(smooth(0.2, 0.6, d.dir.middle.y), '아래 손은 손가락을 아래로 돌려요'), say(smooth(0.2, 0.6, -u.dir.middle.y), '위 손은 손가락을 위로 세워요'), say(near(d2(u.wrist, d.wrist) / hs, 1, 1.8), '두 손목을 붙여요')];
+  },
   clone: (a, b, hs) => [...want(a, ['index', 'middle']), ...want(b, ['index', 'middle']), say(near(Math.abs(Math.cos(axis(a) - axis(b))), 0.4, 0.7), '한 손은 세우고 한 손은 눕혀 십자로 만들어요'), say(near(d2(a.veeMid, b.veeMid) / hs, 0.8, 1.6), '두 손을 더 가까이 겹쳐요')],
 };
 

@@ -58,7 +58,7 @@ button { font-family: inherit; }
 /* ---------- 인 안내 ---------- */
 #guide {
   position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5;
-  display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; width: min(1500px, calc(100vw - 20px));
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; width: min(1600px, calc(100vw - 20px));
   transition: opacity .4s, transform .4s;
 }
 #guide[data-mode="hidden"], body.casting #guide { opacity: 0; transform: translate(-50%, 24px); pointer-events: none; }
@@ -79,7 +79,7 @@ button { font-family: inherit; }
 
 /* 손가락 도움말 한 줄(안내 카드 바로 위) */
 #coach {
-  position: fixed; left: 50%; bottom: calc(min(1500px, 100vw - 20px) / 11 * .667 + 62px); transform: translate(-50%, 8px); z-index: 5;
+  position: fixed; left: 50%; bottom: calc(min(1600px, 100vw - 20px) / 12 * .667 + 62px); transform: translate(-50%, 8px); z-index: 5;
   padding: 8px 18px; border-radius: 10px; color: #fff; background: rgba(14, 14, 18, .74); font-size: clamp(16px, 1.45vw, 28px); font-weight: 600; white-space: nowrap;
   opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
 }
