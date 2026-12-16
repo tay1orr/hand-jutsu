@@ -69,6 +69,13 @@ export const TECHNIQUES = [
     guide: '엄지와 검지로 고리를 만들어 입 앞에 대요.\n두 손 검지와 중지를 모아 세워도 돼요.',
     voiceNames: ['fireball', '화둔', '호화구', 'goukakyuu'],
   },
+  {
+    // 우리 앱에서 새로 만든 기술(원작 없음)
+    id: 'swell', key: '=', kind: 'attack', work: '손끝 술식', user: '',
+    name: '너울파', hanja: '겹겹이 밀려드는 너울', chant: '너울파!',
+    guide: '두 손목을 붙이고, 위 손은 손가락을 위로, 아래 손은 아래로 활짝 펴요.\n앞으로 쭉 내밀면 날아가요.',
+    voiceNames: ['swell', '너울파'],
+  },
 ];
 
 export const byId = Object.fromEntries(TECHNIQUES.map((t) => [t.id, t]));

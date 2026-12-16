@@ -556,7 +556,7 @@ ui.el.guide.addEventListener('click', (e) => {
   if (card && S.running && S.mode !== 'releasing') trigger(card.dataset.id);
 });
 
-const TEST_KEYS = { '!': 'void', '@': 'shrine', '#': 'garden', $: 'perfection', '%': 'love', '^': 'purple', '&': 'fuga', '*': 'rasengan', '(': 'chidori', ')': 'clone', _: 'fireball' };
+const TEST_KEYS = { '!': 'void', '@': 'shrine', '#': 'garden', $: 'perfection', '%': 'love', '^': 'purple', '&': 'fuga', '*': 'rasengan', '(': 'chidori', ')': 'clone', _: 'fireball', '+': 'swell' };
 addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;

@@ -165,7 +165,7 @@ export async function storedVoiceIds() {
 export async function savePictureFiles(files) {
   const chosen = new Map();
   const pics = files.filter((f) => /^image\//.test(f.type));
-  for (const f of pics) for (const t of TECHNIQUES) if (t.user.split(' ').some((n) => f.name.normalize('NFC').includes(n))) chosen.set(t.id, f);
+  for (const f of pics) for (const t of TECHNIQUES) if (t.user.split(' ').filter(Boolean).some((n) => f.name.normalize('NFC').includes(n))) chosen.set(t.id, f);
   for (const f of pics) if (matchTechnique(f.name)) chosen.set(matchTechnique(f.name), f); // 술식 이름이 먼저
   for (const [id, f] of chosen) {
     const data = await f.arrayBuffer();

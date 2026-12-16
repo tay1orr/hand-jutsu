@@ -9,6 +9,7 @@ const $ = (sel) => document.querySelector(sel);
 const ACCENT = {
   void: '#8ec5ff', shrine: '#ff6b5e', garden: '#9d8cff', perfection: '#c7f08a', love: '#ffd36e',
   purple: '#c78bff', fuga: '#ff9a3c', rasengan: '#6fd6ff', chidori: '#9fd3ff', clone: '#ffb347', fireball: '#ff7a3d',
+  swell: '#5fe0b8',
 };
 export const accentOf = (id) => ACCENT[id] || '#fff';
 
@@ -35,7 +36,7 @@ export class UI {
       card.dataset.id = t.id;
       card.style.setProperty('--accent', accentOf(t.id));
       // 손 그림은 tools/hands 에서 뽑은 것(실제 손 모양 + 관절). 설명은 마우스를 올리면 나온다.
-      card.title = `${t.user} · ${t.guide.replaceAll('\n', ' ')}`;
+      card.title = `${t.user || t.work} · ${t.guide.replaceAll('\n', ' ')}`;
       card.innerHTML = `<img class="hand" src="img/signs/${t.id}.webp" alt="" draggable="false"><span class="nm">${t.name}</span><kbd>${t.key}</kbd><i class="fill"></i>`;
       g.appendChild(card);
       this.cards.set(t.id, card);

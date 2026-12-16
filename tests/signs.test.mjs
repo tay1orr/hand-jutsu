@@ -22,7 +22,7 @@ function featuresFor(name, opts = {}) {
 
 const EXPECT = {
   void: 'void', shrine: 'shrine', garden: 'garden', perfection: 'perfection', love: 'love', purple: 'purple',
-  fuga: 'fuga', rasengan: 'rasengan', chidori: 'chidori', clone: 'clone', fireball: 'fireball', fireballRing: 'fireball',
+  fuga: 'fuga', rasengan: 'rasengan', chidori: 'chidori', clone: 'clone', fireball: 'fireball', fireballRing: 'fireball', swell: 'swell',
 };
 const IDLE = ['release', 'idleOpen', 'idleRelaxed', 'idleTogether', 'idlePoint', 'idleVee'];
 const VARIANTS = [

@@ -41,9 +41,13 @@ function pinkyGap(a, b) {
 const bow = (O, F, hs) => AND(O.flat, smooth(0.55, 0.8, F.fist), far(d2(F.palm, O.wrist) / hs, 1.9, 2.6), near(Math.abs(F.palm.y - O.palm.y) / hs, 1.6, 2.6));
 // 예전 모양도 받아 줌: 한 손(P)으로 집게를 만들어 다른 손(B) 가까이
 const fugaPair = (P, B, hs) => AND(P.pinch, near(d2(P.pinchPoint, B.palm) / hs, 1.3, 2.4));
-// 라센간: 아래 손(L)은 펴고, 위 손(U)이 그 위에
+// 너울파: 두 손목을 붙이고, 위 손(U)은 손가락이 위로 · 아래 손(D)은 아래로 활짝(손바닥 둘이 다 보여 서로 가리지 않음)
+const apart = (U, D) => Math.min(smooth(0.2, 0.6, -U.dir.middle.y), smooth(0.2, 0.6, D.dir.middle.y));
+const fanned = (U, D, hs) => AND(spread(U), spread(D), apart(U, D), far((D.palm.y - U.palm.y) / hs, 0.3, 0.8), near(d2(U.wrist, D.wrist) / hs, 1.0, 1.8));
+// 라센간: 아래 손(L)은 펴고, 위 손(U)이 그 위에(손가락이 위아래로 갈라져 있으면 너울파)
 const stack = (L, U, hs) =>
   AND(
+    1 - apart(U, L),
     L.flat,
     far((L.palm.y - U.palm.y) / hs, 0.6, 1.1),
     near((L.palm.y - U.palm.y) / hs, 3.2, 4.2),
@@ -109,6 +113,7 @@ export const SIGNS = [
   { id: 'purple', hands: 2, score: (a, b) => AND(pose.point(a), pose.point(b)) },
   { id: 'fuga', hands: 2, score: (a, b, hs) => Math.max(bow(a, b, hs), bow(b, a, hs), fugaPair(a, b, hs), fugaPair(b, a, hs)) },
   { id: 'rasengan', hands: 2, score: (a, b, hs) => Math.max(stack(a, b, hs), stack(b, a, hs)) },
+  { id: 'swell', hands: 2, score: (a, b, hs) => Math.max(fanned(a, b, hs), fanned(b, a, hs)) },
   { id: 'chidori', hands: 2, score: (a, b, hs) => Math.max(grab(a, b, hs), grab(b, a, hs)) },
   {
     id: 'clone',
@@ -136,7 +141,7 @@ export const HOLD = {
   // 게이지가 차는 동안 분신이 나타나므로 1초 남짓
   // 푸가는 한 손을 쥐고 한 손을 편 것이라, 입자를 가지고 놀다 실수로 나가지 않게 조금 더 길게
   void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.6, love: 1.0,
-  purple: 0.9, fuga: 1.25, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
+  purple: 0.9, fuga: 1.25, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9, swell: 0.9,
 };
 
 /** 이번 장면의 인별 점수(부드럽게 하기 전) */

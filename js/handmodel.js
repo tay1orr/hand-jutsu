@@ -197,6 +197,12 @@ export const SIGN_SCENES = {
     face: { mouth: { x: 0.5, y: 0.36 } },
     hands: [{ pose: 'ok', side: 'Right', cx: 0.47, cy: 0.52, roll: 75 }],
   },
+  swell: {
+    hands: [
+      { pose: 'open', side: 'Right', cx: 0.5, cy: 0.56, roll: 8 },
+      { pose: 'open', side: 'Left', cx: 0.5, cy: 0.6, roll: 188 },
+    ],
+  },
   // 풀기: 두 손 다 주먹
   release: {
     hands: [

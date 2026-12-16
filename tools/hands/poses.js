@@ -101,5 +101,13 @@ export const SIGNS = {
       { side: 'left', pose: 'vee', pos: [1.55, 0.38, 0.3], rot: [0, 166, 90] },
     ],
   },
+  // 두 손목을 붙이고 위 손은 위로, 아래 손은 아래로(손바닥은 앞)
+  swell: {
+    color: '#5fe0b8',
+    hands: [
+      { side: 'right', pose: 'open', pos: [0.08, 0.22, 0], rot: [0, 0, -14] },
+      { side: 'left', pose: 'open', pos: [-0.08, -0.22, 0], rot: [0, 0, 166] },
+    ],
+  },
   fireball: { color: '#ff7a3d', face: true, hands: [{ side: 'right', pose: 'ok', ringAt: [0.15, -0.02, 0.6], rot: [0, -120, -10] }] },
 };
