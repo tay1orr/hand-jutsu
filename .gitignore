@@ -1,5 +1,6 @@
 node_modules/
 tests/shots/
+tests/real/
 *.log
 # 외침 음성(성우 목소리)은 공개 저장소에 넣지 않는다 — 교실 컴퓨터에서 폴더로 골라 넣음
 voice/

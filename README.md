@@ -33,6 +33,7 @@
 node tools/serve.mjs          # http://127.0.0.1:8642/   (?test 를 붙이면 카메라 없이 그린 방과 가상 손)
 node --test "tests/*.test.mjs"   # 인 판정 · 안내 그림 시험
 node tools/shots.mjs 폴더     # 술식마다 프레임 찍기
+node tools/hands/real/1_film.mjs 0.2   # 손 모형으로 인을 맺는 장면을 찍어 진짜 손 인식기로 시험(1 · 2 · 3 차례로)
 node tools/voice_test.mjs 음성폴더   # 음성 폴더 넣기 시험
 node tools/perf.mjs high      # 초당 프레임 재기
 ```
@@ -40,7 +41,7 @@ node tools/perf.mjs high      # 초당 프레임 재기
 ## 짜임
 
 - `js/vision.js` · `js/vision.worker.js` 카메라와 손 · 사람 · 얼굴 읽기(그리기와 다른 줄에서)
-- `js/handmath.js` 손 특징 · `js/signs.js` 인 판정(인을 바꾸려면 여기) · `js/handmodel.js` 가짜 손(시험)
+- `js/tracker.js` 손 이어 따라가기(가려진 손 붙들기) · `js/handmath.js` 손 특징 · `js/signs.js` 인 판정(인을 바꾸려면 여기) · `js/handmodel.js` 가짜 손(시험)
 - `img/signs/` 안내 카드의 손 그림 — `tools/hands/poses.js` 에서 자세를 고치고 `node tools/hands/render.mjs` 로 다시 뽑음
 - `js/stage.js` 무대(three.js 세 겹 + 후처리) · `js/audio.js` 효과음 · `js/voices.js` 외침 음성 폴더
 - `js/techniques.js` 술식 이름 · 안내 글 · `js/effects/<id>/` 술식 이펙트(약속은 `js/effects/README.md`)

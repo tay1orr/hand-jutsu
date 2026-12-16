@@ -51,8 +51,8 @@ export const SIGNS = {
   perfection: {
     color: '#c7f08a',
     hands: [
-      { side: 'right', pose: 'open', pos: [-1.3, 0, 0], rot: [0, 6, 12] },
-      { side: 'left', pose: 'open', pos: [1.3, 0, 0], rot: [0, -6, -12] },
+      { side: 'right', pose: 'open', pos: [-1.5, 0, 0], rot: [0, 6, 12] },
+      { side: 'left', pose: 'open', pos: [1.5, 0, 0], rot: [0, -6, -12] },
     ],
   },
   love: {

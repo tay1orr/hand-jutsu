@@ -11,7 +11,8 @@ import { Stage } from './stage.js';
 import { AudioEngine } from './audio.js';
 import { Vision, openCamera } from './vision.js';
 import { TestCam } from './testcam.js';
-import { describeHand, makeCoverMapper } from './handmath.js';
+import { makeCoverMapper } from './handmath.js';
+import { HandTracker } from './tracker.js';
 import { SignReader, fistAll } from './signs.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
 import { UI, accentOf } from './ui.js';
@@ -37,6 +38,7 @@ const remembered = (() => {
 })();
 const vision = new Vision({ delegate: forced || remembered || 'GPU' });
 const reader = new SignReader();
+const tracker = new HandTracker();
 const fxLayer = document.querySelector('#fxLayer');
 
 const clock = { t: 0, last: performance.now(), frozen: false };
@@ -60,49 +62,6 @@ const S = {
   sign: { id: null, progress: 0, scores: {} },
 };
 const mods = new Map(); // 술식 id → 이펙트 모듈
-
-// ---------- 손 좌표 부드럽게 ----------
-// 손 인식은 초당 15~30번, 화면은 60번이라 그 사이를 이어 준다. 느리면 떨림을 많이 거르고, 빠르면 바로 따라간다.
-const slots = new Map(); // 'Right' · 'Left' → { n, w, target, side, score, seen }
-const HOLD_LOST = 0.25; // 손을 잠깐 놓쳐도 이만큼(초)은 남겨 둔다
-
-function smoothHands(raw, fresh, dt) {
-  const now = clock.t;
-  if (fresh) {
-    const used = new Set();
-    for (const h of raw) {
-      let key = h.side;
-      if (used.has(key)) key += '2';
-      used.add(key);
-      const s = slots.get(key);
-      const jump = s && Math.hypot(h.n[0].x - s.target.n[0].x, h.n[0].y - s.target.n[0].y) > 0.25;
-      if (!s || jump) slots.set(key, { n: h.n.map((p) => ({ ...p })), w: h.w.map((p) => ({ ...p })), target: h, side: h.side, score: h.score, seen: now });
-      else {
-        s.speed = Math.hypot(h.n[0].x - s.target.n[0].x, h.n[0].y - s.target.n[0].y) / Math.max(0.016, now - s.seen);
-        s.target = h;
-        s.score = h.score;
-        s.seen = now;
-      }
-    }
-  }
-  const out = [];
-  for (const [key, s] of [...slots]) {
-    if (now - s.seen > HOLD_LOST) {
-      slots.delete(key);
-      continue;
-    }
-    const fast = Math.min(1, (s.speed || 0) / 1.2); // 초당 화면 너비의 1.2배로 움직이면 가장 빠르게 따라감
-    const k = dt > 0 ? 1 - Math.exp(-dt / (0.055 - 0.037 * fast)) : 1;
-    for (let i = 0; i < 21; i++)
-      for (const [cur, to] of [[s.n[i], s.target.n[i]], [s.w[i], s.target.w[i]]]) {
-        cur.x += (to.x - cur.x) * k;
-        cur.y += (to.y - cur.y) * k;
-        cur.z = (cur.z || 0) + ((to.z || 0) - (cur.z || 0)) * k;
-      }
-    out.push(describeHand({ n: s.n, w: s.w, side: s.side, score: s.score }, S.map));
-  }
-  return out.sort((a, b) => a.palm.x - b.palm.x); // 화면 왼쪽 손부터
-}
 
 // ---------- 이펙트 모듈 ----------
 async function loadEffect(id) {
@@ -363,7 +322,7 @@ function tick(dt) {
       S.map = makeCoverMapper(stage.videoSize.w, stage.videoSize.h, stage.size.w, stage.size.h, true);
       Object.assign(S.map, { w: stage.size.w, h: stage.size.h, vw: stage.videoSize.w });
     }
-    S.hands = smoothHands(det.hands, det.fresh, dt);
+    S.hands = tracker.update(det.hands, det.fresh, clock.t, dt, S.map);
     S.face = det.face ? { mouth: S.map(det.face.mouth), nose: det.face.nose && S.map(det.face.nose), raw: det.face } : null;
     if (det.mask && det.fresh && det.maskFresh !== false) stage.setMask(det.mask.data, det.mask.w, det.mask.h);
   }

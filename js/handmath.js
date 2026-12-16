@@ -84,8 +84,10 @@ export function describeHand(hand, toScreen, smoothed) {
   const ext = { thumb: thumbExtended(w) };
   for (const [k, f] of Object.entries(FINGERS)) ext[k] = fingerExtended(w, f);
   const four = [ext.index, ext.middle, ext.ring, ext.pinky];
-  // 집게: 엄지 끝과 검지 끝이 맞닿고, 검지는 손바닥 안으로 말려 있지 않음(주먹에서 엄지가 검지에 닿는 것과 가름)
-  const pinch = (1 - smooth(0.22, 0.45, dist(w[4], w[8]) / hsW)) * smooth(0.8, 1.05, dist(w[8], w[0]) / hsW);
+  // 집게: 엄지 끝과 검지 끝이 맞닿음. 주먹에서도 엄지가 검지에 닿으므로,
+  // 검지 끝이 중지 끝과 떨어져 있고(주먹은 붙어 있음) 뿌리에서도 떨어져 있을 때만(인식기 실측으로 정한 문턱)
+  const pinch =
+    (1 - smooth(0.3, 0.5, dist(w[4], w[8]) / hsW)) * smooth(0.22, 0.31, dist(w[8], w[12]) / hsW) * smooth(0.46, 0.6, dist(w[8], w[5]) / hsW);
   const imTouch = 1 - smooth(0.2, 0.42, dist(w[8], w[12]) / hsW);
   // 꼬임: 뿌리에서는 검지가 엄지 쪽에 있는데 끝에서는 자리가 겹치거나 바뀜(브이 · 나란히 편 손은 0)
   const lat = unit(sub(w[5], w[17]));

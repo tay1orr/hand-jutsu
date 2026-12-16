@@ -18,9 +18,9 @@ const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,
 const hands = { left: null, right: null };
 const ready = (async () => { hands.right = await loadHand('right'); hands.left = await loadHand('left'); })();
 const D = Math.PI / 180;
-const turnOf = (h) => new THREE.Quaternion().setFromEuler(new THREE.Euler((h.tilt || 0) * D, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rot[0] * D, h.rot[1] * D, h.rot[2] * D, 'ZYX')));
+const turnOf = (h) => h.q || new THREE.Quaternion().setFromEuler(new THREE.Euler((h.tilt || 0) * D, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rot[0] * D, h.rot[1] * D, h.rot[2] * D, 'ZYX')));
 
-window.drawSign = async (id, { dots = true, spec: given = null } = {}) => {
+window.drawSign = async (id, { dots = true, spec: given = null, camera = null } = {}) => {
   await ready;
   const spec = given || SIGNS[id]; // given: 자세를 맞춰 볼 때 바로 넘기는 장면
   const scene = new THREE.Scene();
@@ -45,6 +45,7 @@ window.drawSign = async (id, { dots = true, spec: given = null } = {}) => {
       for (const n of ks) c0.add(hand.bones[n].position);
       c0.divideScalar(ks.length).applyMatrix4(M);
       h.pos = [h.ringAt[0] - c0.x, h.ringAt[1] - c0.y, h.ringAt[2] - c0.z];
+      h.endPos = h.pos;
     }
     g.matrixAutoUpdate = false;
     g.matrix.compose(new THREE.Vector3(...h.pos), turnOf(h), new THREE.Vector3(k, k, k)).multiply(hand.toHand);
@@ -71,6 +72,24 @@ window.drawSign = async (id, { dots = true, spec: given = null } = {}) => {
   }
   // 그림 속 손의 관절(카메라 공간 · 손 크기 ≈ 1 · 뒤집기 전) — 판정기가 같은 손을 알아보는지 시험하는 데 쓴다
   window.lastJoints = spec.hands.map((h, i) => ({ side: h.side === 'right' ? 'Right' : 'Left', pts: pts[i].map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]) }));
+  if (camera) { // 카메라에 찍힌 사진처럼(뒤집지 않음 · 점 없음) — 진짜 손 인식기에 넣어 보는 시험용
+    const { w, h, size, bg = '#b9b2a6' } = camera;
+    const flat = pts.flat(); const xs = flat.map((p) => p.x), ys = flat.map((p) => p.y);
+    const mx = camera.center ? camera.center[0] : (Math.min(...xs) + Math.max(...xs)) / 2, my = camera.center ? camera.center[1] : (Math.min(...ys) + Math.max(...ys)) / 2;
+    window.lastCenter = [mx, my];
+    const hh = 0.5 / size, hw = (hh * w) / h;
+    const c2 = new THREE.OrthographicCamera(mx - hw, mx + hw, my + hh, my - hh, 0.1, 40); c2.position.set(0, 0, 12); c2.updateProjectionMatrix();
+    renderer.setSize(w, h); renderer.render(scene, c2);
+    const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, w, h); grd.addColorStop(0, bg); grd.addColorStop(1, '#8f887d'); g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    if (spec.face) drawFace(g, (x, y) => { const q = new THREE.Vector3(x, y, 0).project(c2); return [(q.x * 0.5 + 0.5) * w, (-q.y * 0.5 + 0.5) * h]; });
+    g.drawImage(renderer.domElement, 0, 0);
+    renderer.setSize(W, H);
+    for (const gg of groups) scene.remove(gg);
+    const m = spec.face ? new THREE.Vector3(0.15, -0.02, 0.3).project(c2) : null;
+    window.lastMouth = m && { x: m.x * 0.5 + 0.5, y: -m.y * 0.5 + 0.5 };
+    return o.toDataURL('image/jpeg', 0.92);
+  }
   // 손이 화면에 꽉 차게
   const all = pts.flat();
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -127,6 +146,30 @@ window.drawSign = async (id, { dots = true, spec: given = null } = {}) => {
   const s = small.getContext('2d'); s.imageSmoothingQuality = 'high'; s.drawImage(out, 0, 0, 480, 320);
   return small.toDataURL('image/webp', 0.9);
 };
+// 편 손에서 인으로 움직여 가는 장면(k: 0 = 떨어져 편 손, 1 = 인) — 실제로 맺을 때처럼 인식기가 손을 이어 따라가는지 본다
+const solved = {};
+window.drawMotion = async (id, k, camera) => {
+  await ready;
+  const src = SIGNS[id];
+  const open = P.open, e = k * k * (3 - 2 * k), mix = (a, b) => a + (b - a) * e;
+  const hs = src.hands.map((h, i) => {
+    const shape = { ...P[h.pose] };
+    if (shape.thumb?.touch) shape.thumb = solved[id + i] ||= pinchThumb(hands[h.side], shape).thumb;
+    const fingers = {};
+    for (const f of ['index', 'middle', 'ring', 'pinky']) fingers[f] = [0, 1, 2, 3].map((j) => mix(open.fingers[f][j] || 0, shape.fingers[f][j] || 0));
+    const thumb = { flex: [0, 1, 2].map((j) => mix(open.thumb.flex[j], shape.thumb.flex[j])), spread: mix(open.thumb.spread, shape.thumb.spread || 0), roll: mix(0, shape.thumb.roll || 0) };
+    let end = h.pos;
+    if (!end) { // 입 앞 고리: 다 그렸을 때의 자리를 먼저 구함
+      end = h.endPos;
+    }
+    const dir = h.side === 'right' ? -1 : 1;
+    const from = src.hands.length > 1 ? [dir * 1.75, -0.35, 0.1] : [end[0], end[1] - 0.1, end[2]];
+    const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, dir * -0.12));
+    return { side: h.side, pose: { fingers, thumb }, arm: h.arm, pos: [0, 1, 2].map((j) => mix(from[j], end[j])), q: q0.slerp(turnOf(h), e) };
+  });
+  return window.drawSign(id, { spec: { color: src.color, face: src.face, hands: hs }, camera });
+};
+
 // 얼굴(입 자리를 알려 주는 바탕 그림 — 손보다 어둡게)
 function drawFace(c, to) {
   const [cx, cy] = to(0.15, 0.75), [, y1] = to(0, 0.75 + 1.25), k = cy - y1;
