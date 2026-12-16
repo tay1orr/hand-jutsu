@@ -1,0 +1,181 @@
+// 손 모양(인) 판정. 손 특징(handmath.describeHand)을 받아 인마다 0~1 점수를 매기고,
+// 같은 인을 정해진 시간만큼 유지하면 술식을 발동한다. DOM 을 쓰지 않아 node 시험에서도 돈다.
+//
+// 인을 바꾸고 싶으면 아래 SIGNS 의 score 만 고치면 된다(안내 그림은 handmodel.SIGN_SCENES).
+
+import { smooth, d2 } from './handmath.js';
+
+const AND = (...v) => Math.min(...v);
+const near = (x, a, b) => 1 - smooth(a, b, x); // x 가 작을수록 1
+const far = (x, a, b) => smooth(a, b, x); // x 가 클수록 1
+const dot2 = (a, b) => a.x * b.x + a.y * b.y;
+
+// 한 손 모양
+export const pose = {
+  vee: (h) => AND(h.ext.index, h.ext.middle, 1 - h.ext.ring, 1 - h.ext.pinky),
+  // 검지와 중지를 꼼(끝이 맞붙은 것도 받아 줌)
+  crossed: (h) => AND(h.ext.index, h.ext.middle, 1 - h.ext.ring, 1 - h.ext.pinky, Math.max(h.imTouch, h.cross)),
+  horns: (h) => AND(h.ext.index, h.ext.pinky, 1 - h.ext.middle, 1 - h.ext.ring),
+  pinky: (h) => AND(h.ext.pinky, 1 - h.ext.index, 1 - h.ext.middle, 1 - h.ext.ring),
+  point: (h) => AND(h.ext.index, 1 - h.ext.middle, 1 - h.ext.ring, 1 - h.ext.pinky),
+  ring: (h) => AND(h.pinch, 1 - h.ext.middle, 1 - h.ext.ring),
+  open: (h) => h.open,
+  fist: (h) => h.fist,
+};
+
+// 두 손 새끼손가락이 얼마나 가까운가(마디 아무 곳끼리)
+function pinkyGap(a, b) {
+  let m = Infinity;
+  for (const i of [18, 19, 20]) for (const j of [18, 19, 20]) m = Math.min(m, d2(a.raw[i], b.raw[j]));
+  return m;
+}
+
+// 푸가: 한 손(P)으로 집게를 만들어 다른 손(B) 가까이에서 시작
+const fugaPair = (P, B, hs) => AND(P.pinch, near(d2(P.pinchPoint, B.palm) / hs, 1.3, 2.4));
+// 라센간: 아래 손(L)은 펴고, 위 손(U)이 그 위에
+const stack = (L, U, hs) =>
+  AND(
+    L.flat,
+    far((L.palm.y - U.palm.y) / hs, 0.6, 1.1),
+    near((L.palm.y - U.palm.y) / hs, 3.2, 4.2),
+    near(Math.abs(L.palm.x - U.palm.x) / hs, 0.9, 1.6),
+    near(U.fist, 0.7, 0.9),
+  );
+// 치도리: 한 손(G)이 주먹 쥐듯 다른 손(O)의 손목을 잡음. 다른 손은 주먹이 아님(두 주먹 = 풀기와 헷갈리지 않게)
+const grab = (G, O, hs) => AND(smooth(0.55, 0.8, G.fist), near(d2(G.palm, O.wrist) / hs, 0.8, 1.5), near(O.fist, 0.7, 0.9), 1 - O.pinch);
+// 검지 · 중지를 세운 손의 축(두 손가락 방향의 평균)
+const veeAxis = (h) => {
+  const x = h.dir.index.x + h.dir.middle.x, y = h.dir.index.y + h.dir.middle.y;
+  const l = Math.hypot(x, y) || 1;
+  return { x: x / l, y: y / l };
+};
+const pointingUp = (h) => smooth(0.4, 0.75, -veeAxis(h).y);
+// 두 손의 손가락이 서로 바깥쪽을 향하는 정도(새 날개)
+const outward = (a, b) => {
+  const ux = a.palm.x - b.palm.x, uy = a.palm.y - b.palm.y, l = Math.hypot(ux, uy) || 1;
+  const u = { x: ux / l, y: uy / l };
+  return Math.min(dot2(a.dir.middle, u), -dot2(b.dir.middle, u));
+};
+// 손가락이 위로(손을 들어 올림)
+const upright = (h) => smooth(0.2, 0.6, -h.dir.middle.y);
+
+/**
+ * 인 목록. hands: 1 이면 score(손, 얼굴) · 2 이면 score(손A, 손B, 평균 손 크기 px).
+ * 같은 술식에 길이 여럿이면(예: 두 손 · 한 손) 가장 높은 점수를 쓴다.
+ */
+export const SIGNS = [
+  { id: 'void', hands: 1, score: (h) => pose.crossed(h) },
+  { id: 'shrine', hands: 2, score: (a, b, hs) => AND(pose.horns(a), pose.horns(b), near(d2(a.tip.index, b.tip.index) / hs, 0.9, 1.8)) },
+  { id: 'shrine', hands: 1, score: (h) => 0.9 * pose.horns(h) },
+  {
+    id: 'garden',
+    hands: 2,
+    // 새 그림자: 엄지끼리 걸고 두 손의 손가락은 날개처럼 바깥으로
+    score: (a, b, hs) =>
+      AND(a.flat, b.flat, near(d2(a.tip.thumb, b.tip.thumb) / hs, 0.6, 1.2), near(Math.abs(a.palm.y - b.palm.y) / hs, 1.0, 2.0), smooth(0.15, 0.45, outward(a, b))),
+  },
+  {
+    id: 'perfection',
+    hands: 2,
+    score: (a, b, hs) =>
+      // 엄지까지 활짝 편 손(open)만 — 편하게 든 두 손(엄지가 붙음)으로는 발동하지 않게
+      AND(a.open, b.open, upright(a), upright(b), far(d2(a.palm, b.palm) / hs, 1.9, 2.5), near(Math.abs(a.palm.y - b.palm.y) / hs, 1.2, 2.4)),
+  },
+  { id: 'love', hands: 2, score: (a, b, hs) => AND(pose.pinky(a), pose.pinky(b), near(pinkyGap(a, b) / hs, 0.6, 1.2)) },
+  { id: 'love', hands: 1, score: (h) => 0.85 * pose.pinky(h) },
+  { id: 'purple', hands: 2, score: (a, b) => AND(pose.point(a), pose.point(b)) },
+  { id: 'fuga', hands: 2, score: (a, b, hs) => Math.max(fugaPair(a, b, hs), fugaPair(b, a, hs)) },
+  { id: 'rasengan', hands: 2, score: (a, b, hs) => Math.max(stack(a, b, hs), stack(b, a, hs)) },
+  { id: 'chidori', hands: 2, score: (a, b, hs) => Math.max(grab(a, b, hs), grab(b, a, hs)) },
+  {
+    id: 'clone',
+    hands: 2,
+    score: (a, b, hs) =>
+      AND(pose.vee(a), pose.vee(b), near(Math.abs(dot2(veeAxis(a), veeAxis(b))), 0.4, 0.7), near(d2(a.veeMid, b.veeMid) / hs, 0.8, 1.6)),
+  },
+  {
+    id: 'fireball',
+    hands: 2,
+    score: (a, b, hs) =>
+      AND(pose.vee(a), pose.vee(b), far(dot2(veeAxis(a), veeAxis(b)), 0.6, 0.85), pointingUp(a), pointingUp(b), near(d2(a.palm, b.palm) / hs, 0.8, 1.5)),
+  },
+  {
+    id: 'fireball',
+    hands: 1,
+    needFace: true,
+    score: (h, face) => (face ? AND(pose.ring(h), near(d2(h.pinchPoint, face.mouth) / h.hsS, 1.2, 2.2)) : 0),
+  },
+];
+
+/** 술식마다 인을 유지해야 하는 시간(초) */
+export const HOLD = {
+  void: 0.8, shrine: 0.8, garden: 0.8, perfection: 0.8, love: 0.8,
+  purple: 0.5, fuga: 0.5, rasengan: 0.6, chidori: 0.6, clone: 0.6, fireball: 0.6,
+};
+
+/** 이번 장면의 인별 점수(부드럽게 하기 전) */
+export function scoreSigns(hands, face = null) {
+  const H = hands.filter((h) => (h.score ?? 1) > 0.5);
+  const out = {};
+  for (const s of SIGNS) out[s.id] = out[s.id] || 0;
+  if (!H.length) return out;
+  const hs = H.reduce((s, h) => s + h.hsS, 0) / H.length;
+  const two = H.length >= 2;
+  // 두 손이 붙어 있으면 한 손 인은 보지 않는다(두 손 인의 한쪽을 한 손 인으로 잘못 읽지 않게)
+  const close = two && d2(H[0].palm, H[1].palm) / hs < 2.6;
+  for (const s of SIGNS) {
+    let v = 0;
+    if (s.hands === 2 && two) v = s.score(H[0], H[1], hs);
+    if (s.hands === 1 && !close) for (const h of H) v = Math.max(v, s.score(h, face));
+    out[s.id] = Math.max(out[s.id], v);
+  }
+  return out;
+}
+
+/** 보이는 손이 모두 주먹이면 1 에 가깝다(영역 풀기) */
+export const fistAll = (hands) => {
+  const H = hands.filter((h) => (h.score ?? 1) > 0.5);
+  return H.length ? Math.min(...H.map((h) => h.fist)) : 0;
+};
+
+/**
+ * 시간을 따라 인을 읽는다. 점수를 부드럽게 한 뒤 가장 높은 인을 고르고, 같은 인이 이어지면 충전한다.
+ */
+export class SignReader {
+  constructor({ threshold = 0.6, keep = 0.45, rate = 12, hold = HOLD } = {}) {
+    this.threshold = threshold;
+    this.keep = keep;
+    this.rate = rate;
+    this.hold = hold;
+    this.smoothed = {};
+    this.current = null;
+    this.progress = 0;
+  }
+  reset() {
+    this.smoothed = {};
+    this.current = null;
+    this.progress = 0;
+  }
+  /** @returns {{id:string|null, progress:number, scores:object, raw:object}} */
+  update(hands, face, dt) {
+    const raw = scoreSigns(hands, face);
+    const k = Math.min(1, dt * this.rate);
+    for (const [id, v] of Object.entries(raw)) this.smoothed[id] = (this.smoothed[id] || 0) + (v - (this.smoothed[id] || 0)) * k;
+    let best = null, bestV = 0;
+    for (const [id, v] of Object.entries(this.smoothed)) if (v > bestV) (best = id), (bestV = v);
+    const keep = this.current && (this.smoothed[this.current] || 0) > this.keep && (best === this.current || bestV < this.threshold + 0.1);
+    const cand = keep ? this.current : bestV > this.threshold ? best : null;
+    if (cand && cand === this.current) this.progress = Math.min(1, this.progress + dt / (this.hold[cand] || 0.8));
+    else if (cand) {
+      this.current = cand;
+      this.progress = dt / (this.hold[cand] || 0.8);
+    } else {
+      this.progress -= dt * 2.5;
+      if (this.progress <= 0) {
+        this.progress = 0;
+        this.current = null;
+      }
+    }
+    return { id: this.current, progress: Math.min(1, Math.max(0, this.progress)), scores: this.smoothed, raw, active: !!cand };
+  }
+}

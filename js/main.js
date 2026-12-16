@@ -1,0 +1,601 @@
+// 손끝 술식 — 본체. 카메라 → 손 읽기 → 인 판정 → 술식(이펙트) 발동 → 그리기.
+//
+// 주소 뒤에 붙일 수 있는 것
+//   ?test       진짜 카메라 대신 그린 방 · 가상 손(시험 · 프레임 찍기용)
+//   ?debug      손 점 보기를 켠 채로 시작
+//   ?quality=low|medium|high   화질(기본 high)
+//   ?delegate=cpu|gpu   손 인식 장치를 정함(안 적으면 처음 켤 때 빠른 쪽을 골라 기억)
+
+import * as THREE from 'three';
+import { Stage } from './stage.js';
+import { AudioEngine } from './audio.js';
+import { Vision, openCamera } from './vision.js';
+import { TestCam } from './testcam.js';
+import { describeHand, makeCoverMapper } from './handmath.js';
+import { SignReader, fistAll } from './signs.js';
+import { TECHNIQUES, byId, byKey } from './techniques.js';
+import { UI, accentOf } from './ui.js';
+import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds } from './voices.js';
+
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+const QUALITIES = ['high', 'medium', 'low'];
+
+const stage = new Stage(document.querySelector('#stage'), { quality: QUALITIES.includes(params.get('quality')) ? params.get('quality') : 'high' });
+const audio = new AudioEngine();
+const ui = new UI();
+// 손 인식 장치: 주소에 적으면 그대로, 아니면 지난번에 고른 빠른 쪽, 처음이면 시작할 때 재서 고름
+const DELEGATE_KEY = 'jutsu-delegate-v1';
+const forced = { cpu: 'CPU', gpu: 'GPU' }[params.get('delegate')];
+const remembered = (() => {
+  try {
+    const r = JSON.parse(localStorage.getItem(DELEGATE_KEY) || 'null');
+    return r && Date.now() - r.at < 30 * 864e5 ? r.delegate : null;
+  } catch {
+    return null;
+  }
+})();
+const vision = new Vision({ delegate: forced || remembered || 'GPU' });
+const reader = new SignReader();
+const fxLayer = document.querySelector('#fxLayer');
+
+const clock = { t: 0, last: performance.now(), frozen: false };
+const S = {
+  running: false,
+  mode: 'idle', // idle · casting · releasing · cooldown
+  tech: null,
+  fx: null,
+  env: null,
+  since: 0,
+  releaseAt: 0,
+  fistT: 0,
+  cooldown: 0,
+  blockId: null,
+  charge: { id: null, fx: null, env: null, riser: null },
+  hands: [],
+  face: null,
+  source: null,
+  map: null,
+  debug: params.has('debug'),
+  sign: { id: null, progress: 0, scores: {} },
+};
+const mods = new Map(); // 술식 id → 이펙트 모듈
+
+// ---------- 손 좌표 부드럽게 ----------
+// 손 인식은 초당 15~30번, 화면은 60번이라 그 사이를 이어 준다. 느리면 떨림을 많이 거르고, 빠르면 바로 따라간다.
+const slots = new Map(); // 'Right' · 'Left' → { n, w, target, side, score, seen }
+const HOLD_LOST = 0.25; // 손을 잠깐 놓쳐도 이만큼(초)은 남겨 둔다
+
+function smoothHands(raw, fresh, dt) {
+  const now = clock.t;
+  if (fresh) {
+    const used = new Set();
+    for (const h of raw) {
+      let key = h.side;
+      if (used.has(key)) key += '2';
+      used.add(key);
+      const s = slots.get(key);
+      const jump = s && Math.hypot(h.n[0].x - s.target.n[0].x, h.n[0].y - s.target.n[0].y) > 0.25;
+      if (!s || jump) slots.set(key, { n: h.n.map((p) => ({ ...p })), w: h.w.map((p) => ({ ...p })), target: h, side: h.side, score: h.score, seen: now });
+      else {
+        s.speed = Math.hypot(h.n[0].x - s.target.n[0].x, h.n[0].y - s.target.n[0].y) / Math.max(0.016, now - s.seen);
+        s.target = h;
+        s.score = h.score;
+        s.seen = now;
+      }
+    }
+  }
+  const out = [];
+  for (const [key, s] of [...slots]) {
+    if (now - s.seen > HOLD_LOST) {
+      slots.delete(key);
+      continue;
+    }
+    const fast = Math.min(1, (s.speed || 0) / 1.2); // 초당 화면 너비의 1.2배로 움직이면 가장 빠르게 따라감
+    const k = dt > 0 ? 1 - Math.exp(-dt / (0.055 - 0.037 * fast)) : 1;
+    for (let i = 0; i < 21; i++)
+      for (const [cur, to] of [[s.n[i], s.target.n[i]], [s.w[i], s.target.w[i]]]) {
+        cur.x += (to.x - cur.x) * k;
+        cur.y += (to.y - cur.y) * k;
+        cur.z = (cur.z || 0) + ((to.z || 0) - (cur.z || 0)) * k;
+      }
+    out.push(describeHand({ n: s.n, w: s.w, side: s.side, score: s.score }, S.map));
+  }
+  return out.sort((a, b) => a.palm.x - b.palm.x); // 화면 왼쪽 손부터
+}
+
+// ---------- 이펙트 모듈 ----------
+async function loadEffect(id) {
+  if (mods.has(id)) return mods.get(id);
+  let mod;
+  try {
+    mod = await import(`./effects/${id}/index.js`);
+  } catch (e) {
+    console.error(`이펙트 ${id} 를 불러오지 못해 기본 이펙트로`, e);
+    mod = await import('./effects/_placeholder.js').then((m) => ({ default: m.makePlaceholder(byId[id]) }));
+  }
+  mods.set(id, mod);
+  return mod;
+}
+
+async function preloadEffects(onStep) {
+  const shared = baseEnv(null);
+  await Promise.all(
+    TECHNIQUES.map(async (t) => {
+      const m = await loadEffect(t.id);
+      try {
+        await m.preload?.({ ...shared, tech: t, accent: accentOf(t.id) });
+      } catch (e) {
+        console.error('미리 불러오기 실패', t.id, e);
+      }
+    }),
+  );
+  onStep?.('술식 준비 끝');
+}
+
+// 씨앗이 있는 난수(같은 씨앗이면 같은 연출 — 프레임 찍기에서 같게)
+function mulberry32(a) {
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const texCache = new Map();
+const loader = new THREE.TextureLoader();
+
+function baseEnv(tech) {
+  return {
+    THREE,
+    tech,
+    stage,
+    renderer: stage.renderer,
+    scenes: { back: stage.back, front: stage.front, top: stage.top },
+    cameras: { persp: stage.persp, ortho: stage.ortho },
+    get size() {
+      return stage.size;
+    },
+    get time() {
+      return clock.t;
+    },
+    get quality() {
+      return stage.quality;
+    },
+    toWorld: (px, py, z) => stage.toWorld(px, py, z),
+    toTop: (px, py) => stage.toTop(px, py),
+    /** 이펙트 폴더 기준 그림 불러오기(같은 그림은 한 번만) */
+    loadTexture(path) {
+      const url = new URL(`./effects/${tech ? tech.id : '_shared'}/${path}`, import.meta.url).href;
+      if (!texCache.has(url)) {
+        const tx = loader.load(url);
+        tx.colorSpace = THREE.SRGBColorSpace;
+        texCache.set(url, tx);
+      }
+      return texCache.get(url);
+    },
+  };
+}
+
+// 이펙트 하나에 주는 도구 묶음. 이펙트가 올린 물체 · 단계 · 소리 · 글은 끝날 때 엔진이 한 번 더 치운다.
+function makeEnv(tech, seed = 1) {
+  const sfx = audio.scope();
+  const owned = { passes: [], snap: { back: new Set(stage.back.children), front: new Set(stage.front.children), top: new Set(stage.top.children) } };
+  const env = {
+    ...baseEnv(tech),
+    accent: accentOf(tech.id),
+    rand: mulberry32(seed),
+    person: {
+      set: (v) => stage.personSet(v),
+      to: (v, d, e) => stage.personTo(v, d, e),
+      reset: (d) => stage.personReset(d),
+      get hasMask() {
+        return stage.personMat.uniforms.uHasMask.value > 0.5;
+      },
+    },
+    post: {
+      set: (v) => stage.postSet(v),
+      to: (v, d, e) => stage.postTo(v, d, e),
+      reset: (d) => stage.postReset(d),
+      flash: (c, a, d) => stage.flash(c, a, d),
+      shake: (a, d, f) => stage.shake(a, d, f),
+      addPass: (p) => (owned.passes.push(p), stage.addPass(p)),
+      removePass: (p) => stage.removePass(p),
+      composer: stage.composer,
+    },
+    audio: sfx,
+    voice: {
+      has: () => audio.hasVoice(tech.id),
+      play: (opts) => playVoice(tech, opts),
+    },
+    ui: {
+      layer: fxLayer,
+      subtitle: (main, sub, dur) => ui.subtitle(main, sub, dur),
+    },
+    get hands() {
+      return S.hands;
+    },
+    get face() {
+      return S.face;
+    },
+  };
+  env._owned = owned;
+  return env;
+}
+
+function disposeObject(obj) {
+  obj.traverse?.((o) => {
+    o.geometry?.dispose?.();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      for (const v of Object.values(m)) if (v && v.isTexture && !texCache.has(v.image?.src)) v.dispose?.();
+      m.dispose?.();
+    }
+  });
+}
+
+function cleanupEnv(env) {
+  if (!env) return;
+  env.audio.stopAll(0.25);
+  for (const p of env._owned.passes) stage.removePass(p);
+  for (const [name, scene] of Object.entries({ back: stage.back, front: stage.front, top: stage.top })) {
+    for (const o of [...scene.children]) {
+      if (!env._owned.snap[name].has(o)) {
+        scene.remove(o);
+        disposeObject(o);
+      }
+    }
+  }
+  fxLayer.replaceChildren();
+}
+
+function safe(fn, label) {
+  try {
+    return fn();
+  } catch (e) {
+    console.error(`이펙트 오류(${label})`, e);
+    return 'error';
+  }
+}
+
+function playVoice(tech, opts = {}) {
+  const d = audio.playVoice(tech.id, opts);
+  ui.subtitle(tech.chant, tech.hanja, Math.max(2.6, d + 0.9));
+  return d;
+}
+
+function frameInfo(dt) {
+  return { t: clock.t, dt, hands: S.hands, face: S.face, size: stage.size, sign: S.sign };
+}
+
+// ---------- 인 맺기 · 발동 · 풀기 ----------
+function cancelCharge() {
+  const c = S.charge;
+  if (c.fx) {
+    safe(() => c.fx.dispose?.(), 'dispose');
+    cleanupEnv(c.env);
+  }
+  c.riser?.stop(0.2);
+  Object.assign(c, { id: null, fx: null, env: null, riser: null });
+}
+
+async function chargeTo(id, progress, dt) {
+  const c = S.charge;
+  if (c.id !== id) {
+    cancelCharge();
+    c.id = id;
+    const mod = mods.get(id);
+    if (mod) {
+      c.env = makeEnv(byId[id], Math.floor(clock.t * 1000));
+      c.fx = safe(() => mod.default(c.env), 'create');
+      if (c.fx === 'error') c.fx = null;
+    }
+    if (audio.ready) c.riser = audio.riser(1.1, { gain: 0.28, from: 160, to: 2200 });
+  }
+  if (c.fx?.charge) safe(() => c.fx.charge(progress, frameInfo(dt)), 'charge');
+}
+
+function trigger(id) {
+  const tech = byId[id];
+  if (!tech || !mods.has(id)) return;
+  if (S.mode === 'casting' || S.mode === 'releasing') finish(true);
+  let fx, env;
+  if (S.charge.id === id && S.charge.fx) {
+    fx = S.charge.fx;
+    env = S.charge.env;
+    S.charge.riser?.stop(0.08);
+    Object.assign(S.charge, { id: null, fx: null, env: null, riser: null });
+  } else {
+    cancelCharge();
+    env = makeEnv(tech, Math.floor(clock.t * 1000) + 7);
+    fx = safe(() => mods.get(id).default(env), 'create');
+    if (fx === 'error') return;
+  }
+  reader.reset();
+  S.mode = 'casting';
+  S.tech = tech;
+  S.fx = fx;
+  S.env = env;
+  S.since = 0;
+  S.fistT = 0;
+  ui.hideCharge();
+  ui.setActive(id);
+  if (fx.voice !== 'manual') playVoice(tech);
+  if (safe(() => fx.start?.(frameInfo(0)), 'start') === 'error') finish(true);
+}
+
+function release() {
+  if (S.mode !== 'casting') return;
+  const d = safe(() => S.fx.release?.(), 'release');
+  S.mode = 'releasing';
+  S.releaseAt = typeof d === 'number' ? d : 0.6;
+}
+
+function finish(immediate = false) {
+  if (!S.fx) return;
+  safe(() => S.fx.dispose?.(), 'dispose');
+  cleanupEnv(S.env);
+  stage.resetAll(immediate ? 0.05 : 0.5);
+  S.blockId = S.tech?.id;
+  S.fx = null;
+  S.env = null;
+  S.tech = null;
+  S.mode = 'cooldown';
+  S.cooldown = immediate ? 0.2 : 0.9;
+  ui.setActive(null);
+  reader.reset();
+}
+
+// ---------- 한 장면 ----------
+function tick(dt) {
+  clock.t += dt;
+  // 1) 손 읽기
+  const src = S.source;
+  if (src) {
+    let det;
+    if (TEST) {
+      src.update(dt);
+      det = src.detect();
+    } else det = vision.detect(src);
+    if (!S.map || S.map.w !== stage.size.w || S.map.h !== stage.size.h || S.map.vw !== stage.videoSize.w) {
+      S.map = makeCoverMapper(stage.videoSize.w, stage.videoSize.h, stage.size.w, stage.size.h, true);
+      Object.assign(S.map, { w: stage.size.w, h: stage.size.h, vw: stage.videoSize.w });
+    }
+    S.hands = smoothHands(det.hands, det.fresh, dt);
+    S.face = det.face ? { mouth: S.map(det.face.mouth), nose: det.face.nose && S.map(det.face.nose), raw: det.face } : null;
+    if (det.mask && det.fresh && det.maskFresh !== false) stage.setMask(det.mask.data, det.mask.w, det.mask.h);
+  }
+
+  // 2) 상태
+  if (S.mode === 'idle' || S.mode === 'cooldown') {
+    if (S.mode === 'cooldown') {
+      S.cooldown -= dt;
+      if (S.cooldown <= 0) {
+        S.mode = 'idle';
+        reader.progress = 0; // 쉬는 동안 쌓인 충전은 버림
+      }
+    }
+    S.sign = reader.update(S.hands, S.face, dt);
+    // 방금 끝난 술식의 인을 계속 들고 있으면 다시 발동하지 않는다(한 번 내렸다가 다시 맺어야 함)
+    // (바로 읽은 점수와 부드럽게 한 점수가 둘 다 낮아져야 풀림 · 풀릴 때 남은 충전은 버림)
+    if (S.blockId && Math.max(S.sign.raw?.[S.blockId] || 0, S.sign.scores?.[S.blockId] || 0) < 0.3) {
+      S.blockId = null;
+      reader.progress = 0;
+      reader.current = null;
+    }
+    const id = S.mode === 'idle' && S.sign.id !== S.blockId ? S.sign.id : null;
+    if (id && S.sign.progress > 0) {
+      chargeTo(id, S.sign.progress, dt);
+      const H = S.hands;
+      if (H.length) {
+        const cx = H.reduce((s, h) => s + h.palm.x, 0) / H.length;
+        const cy = Math.min(...H.map((h) => h.palm.y - h.hsS * 1.7));
+        ui.showCharge(id, S.sign.progress, { x: cx, y: Math.max(70, cy) });
+      }
+      if (S.sign.progress >= 1) trigger(id);
+    } else {
+      if (S.charge.id) cancelCharge();
+      ui.showCharge(null, 0);
+    }
+  } else if (S.mode === 'casting') {
+    S.since += dt;
+    const r = safe(() => S.fx.update?.(dt, frameInfo(dt)), 'update');
+    const maxT = S.tech.kind === 'domain' ? 45 : 16;
+    if (r === 'done' || r === 'error') finish(r === 'error');
+    else if (S.since > maxT) release();
+    else if (S.tech.kind === 'domain') {
+      S.fistT = fistAll(S.hands) > 0.8 ? S.fistT + dt : 0;
+      if (S.fistT > 0.6) release();
+    }
+  } else if (S.mode === 'releasing') {
+    safe(() => S.fx.update?.(dt, frameInfo(dt)), 'update');
+    S.releaseAt -= dt;
+    if (S.releaseAt <= 0) finish();
+  }
+
+  // 3) 그리기
+  stage.update(dt);
+  stage.render(dt);
+  ui.drawDebug(S.debug, S.hands, S.sign, stage.size, debugLine());
+}
+
+function debugLine() {
+  const ms = vision.ms;
+  return TEST ? '시험 화면' : `손 ${ms.hands.toFixed(1)}ms(${vision.on.hands || '-'}), 사람 ${ms.seg.toFixed(1)}ms, 얼굴 ${ms.face.toFixed(1)}ms, 왕복 ${ms.round.toFixed(0)}ms, 해상도 ${Math.round((stage.scale || 1) * 100)}%`;
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, Math.max(0, (now - clock.last) / 1000));
+  clock.last = now;
+  if (!S.running || clock.frozen) return;
+  stage.tuneResolution(dt * 1000);
+  tick(dt);
+}
+
+// ---------- 시작 ----------
+async function start() {
+  const btn = ui.el.startBtn;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = '여는 중…';
+  const say = (m) => (ui.el.startMsg.textContent = m);
+  try {
+    await audio.unlock().catch(() => {});
+    const n = await loadVoices(audio);
+    if (TEST) {
+      S.source = new TestCam();
+      stage.setVideoSource(S.source.canvas);
+      stage.videoSize = { w: 1280, h: 720 };
+      stage.updateCover();
+    } else {
+      say('카메라를 여는 중');
+      const video = await openCamera();
+      S.source = video;
+      stage.setVideoSource(video);
+      await vision.load(say);
+    }
+    say('술식을 준비하는 중');
+    await preloadEffects(say);
+    S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
+    clock.last = performance.now();
+    if (!TEST && !forced && !remembered) {
+      await vision.pickFaster(say);
+      try {
+        localStorage.setItem(DELEGATE_KEY, JSON.stringify({ delegate: vision.delegate, at: Date.now(), ms: vision.picked }));
+      } catch {}
+    }
+    ui.el.start.classList.add('gone');
+    if (n.length) ui.toast(`외침 음성 ${n.length}개를 불러왔어요`);
+  } catch (e) {
+    console.error(e);
+    const denied = /NotAllowed|Permission/i.test(e?.name || '') || /denied/i.test(e?.message || '');
+    say(denied ? '카메라를 쓸 수 없어요. 주소창 왼쪽의 자물쇠를 눌러 카메라를 허용한 뒤 다시 눌러 주세요.' : '여는 중 문제가 생겼어요: ' + (e?.message || e));
+    btn.disabled = false;
+    btn.textContent = '다시 시작';
+  }
+}
+
+async function chooseVoices(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const files = await pickVoiceFiles();
+    if (!files.length) return;
+    const { put, skipped } = await saveVoiceFiles(files);
+    if (audio.ctx) await loadVoices(audio);
+    ui.toast(`외침 음성 ${put.length}개를 넣었어요` + (skipped.length ? `, 이름이 안 맞는 파일 ${skipped.length}개는 건너뛰었어요` : ''), 4);
+    showVoiceState();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function showVoiceState() {
+  const ids = await storedVoiceIds();
+  ui.el.voiceState.textContent = ids.length ? `외침 음성 ${ids.length}개가 이 브라우저에 들어 있어요` : '외침 음성이 아직 없어요(효과음만 나요)';
+}
+
+// ---------- 단추 · 키 ----------
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+const tools = {
+  guide: () => {
+    ui.showGuide(!ui.guideOn);
+    ui.setToolState('guide', ui.guideOn);
+  },
+  debug: () => {
+    S.debug = !S.debug;
+    ui.setToolState('debug', S.debug);
+  },
+  sound: () => {
+    audio.setMuted(!audio.muted);
+    ui.setToolState('sound', !audio.muted);
+    ui.toast(audio.muted ? '소리 끔' : '소리 켬');
+  },
+  quality: () => {
+    const q = QUALITIES[(QUALITIES.indexOf(stage.quality) + 1) % QUALITIES.length];
+    stage.setQuality(q);
+    ui.toast({ high: '화질 높음', medium: '화질 보통', low: '화질 낮음(가벼움)' }[q]);
+  },
+  voice: (btn) => chooseVoices(btn),
+  full: () => toggleFullscreen(),
+};
+
+ui.el.startBtn.addEventListener('click', start);
+ui.el.voiceBtn.addEventListener('click', (e) => chooseVoices(e.currentTarget));
+ui.el.tools.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tool]');
+  if (b) tools[b.dataset.tool]?.(b);
+});
+ui.el.guide.addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card && S.running && S.mode !== 'releasing') trigger(card.dataset.id);
+});
+
+const TEST_KEYS = { '!': 'void', '@': 'shrine', '#': 'garden', $: 'perfection', '%': 'love', '^': 'purple', '&': 'fuga', '*': 'rasengan', '(': 'chidori', ')': 'clone', _: 'fireball' };
+addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (!S.running) {
+    if (k === 'Enter') start();
+    return;
+  }
+  if (TEST && TEST_KEYS[k]) return S.source.setScene(TEST_KEYS[k]);
+  if (TEST && k.toLowerCase() === 'r' && e.shiftKey) return S.source.setScene('release');
+  if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
+  if (byKey[k]) return trigger(byKey[k].id);
+  if (k === 'Escape') return S.mode === 'casting' ? release() : cancelCharge();
+  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', f: 'full' }[k.toLowerCase()];
+  if (m) tools[m]();
+});
+
+// 발표 화면: 마우스를 가만두면 커서를 숨김
+let idleT;
+addEventListener('mousemove', () => {
+  document.body.classList.remove('nocursor');
+  clearTimeout(idleT);
+  idleT = setTimeout(() => document.body.classList.add('nocursor'), 2500);
+});
+
+// ---------- 시험 손잡이(프레임 찍기 · 이펙트 만들기) ----------
+window.__jutsu = {
+  techniques: TECHNIQUES.map((t) => t.id),
+  start,
+  trigger: (id) => trigger(id),
+  release: () => release(),
+  finish: () => finish(true),
+  state: () => ({ mode: S.mode, tech: S.tech?.id || null, since: S.since, sign: S.sign.id, progress: S.sign.progress, hands: S.hands.length, t: clock.t }),
+  freeze: () => (clock.frozen = true),
+  resume: () => ((clock.frozen = false), (clock.last = performance.now())),
+  /** 멈춘 시계를 ms 만큼 n 번 나아가며 그린다 */
+  step: (ms = 1000 / 60, n = 1) => {
+    for (let i = 0; i < n; i++) tick(ms / 1000);
+  },
+  scene: (name, opts) => S.source?.setScene?.(name, opts),
+  hands: (raw) => S.source?.setRaw?.(raw),
+  debug: (on) => ((S.debug = on), ui.setToolState('debug', on)),
+  guide: (on) => ui.showGuide(on),
+  voices: () => TECHNIQUES.filter((t) => audio.hasVoice(t.id)).map((t) => t.id),
+  get stage() {
+    return stage;
+  },
+  get source() {
+    return S.source;
+  },
+  vision: () => ({ on: vision.on, picked: vision.picked, ms: vision.ms, hands: vision.result.hands.length, face: vision.result.face, mask: vision.result.mask && { w: vision.result.mask.w, h: vision.result.mask.h, mean: vision.result.mask.data.reduce((a, b) => a + b, 0) / vision.result.mask.data.length } }),
+  get running() {
+    return S.running;
+  },
+};
+
+ui.setToolState('sound', true);
+ui.setToolState('debug', S.debug);
+ui.setToolState('guide', true);
+showVoiceState();
+requestAnimationFrame(loop);
+if (TEST && params.has('autostart')) start();

@@ -1,0 +1,52 @@
+# 손끝 술식
+
+**바로 하기: https://tay1orr.github.io/hand-jutsu/**
+
+웹캠 앞에서 손 모양(인)을 맺으면 애니메이션의 술식이 화면 가득 펼쳐지는 수업용 웹앱.
+미디어파이프가 손 관절 21점을 읽고, 손가락이 펴졌는지 · 두 손이 어떻게 놓였는지로 인을 가려 술식을 발동한다.
+
+- 영상은 이 컴퓨터 안에서만 처리한다(어디에도 보내지 않음).
+- 주술회전 영역전개 5개 · 허식 자 · 푸가, 나루토 라센간 · 치도리 · 그림자 분신술 · 화둔 호화구술 — 모두 11개.
+- 그림과 효과음은 모두 코드로 만들었다(원작 그림 · 영상 · 음원 없음).
+- 외침 음성(성우 목소리)은 저장소에 없다. 교실 컴퓨터에서 화면의 '외침 음성 폴더 고르기'로 한 번 넣으면 그 브라우저에 남는다.
+
+## 쓰는 법
+
+1. 카메라가 있는 컴퓨터에서 크롬이나 엣지로 위 주소를 연다.
+2. 필요하면 '외침 음성 폴더 고르기'로 음성 폴더를 넣고, '시작하기'를 누르고 카메라를 허용한다.
+3. 화면 아래 안내 카드의 손 모양을 맺고 잠깐 유지한다. 영역은 두 주먹(보이는 손 모두 주먹)으로 풀린다.
+
+| 키 | 하는 일 |
+|---|---|
+| 1 ~ 9 · 0 · - | 술식 바로 발동(인이 잘 안 잡힐 때) · 안내 카드를 눌러도 됨 |
+| Esc | 영역 풀기 |
+| G | 안내 카드 보이기 · 숨기기(카드에 마우스를 올리면 설명) |
+| D | 손 점 보기(관절 · 손가락 펴짐 · 인 점수 · 인식 시간 · 해상도) |
+| M · V · Q · F | 소리 · 음성 폴더 · 화질 · 전체 화면 |
+
+처음 켤 때 손 인식을 그래픽 카드와 CPU 가운데 빠른 쪽으로 고르고 기억한다(`?delegate=gpu|cpu` 로 정할 수 있음).
+화면이 느리면 그리는 해상도를 저절로 조금씩 낮춘다.
+
+## 로컬에서
+
+```
+node tools/serve.mjs          # http://127.0.0.1:8642/   (?test 를 붙이면 카메라 없이 그린 방과 가상 손)
+node --test "tests/*.test.mjs"   # 인 판정 · 안내 그림 시험
+node tools/shots.mjs 폴더     # 술식마다 프레임 찍기
+node tools/voice_test.mjs 음성폴더   # 음성 폴더 넣기 시험
+node tools/perf.mjs high      # 초당 프레임 재기
+```
+
+## 짜임
+
+- `js/vision.js` · `js/vision.worker.js` 카메라와 손 · 사람 · 얼굴 읽기(그리기와 다른 줄에서)
+- `js/handmath.js` 손 특징 · `js/signs.js` 인 판정(인을 바꾸려면 여기) · `js/handmodel.js` 가짜 손(시험)
+- `img/signs/` 안내 카드의 손 그림 — `tools/hands/poses.js` 에서 자세를 고치고 `node tools/hands/render.mjs` 로 다시 뽑음
+- `js/stage.js` 무대(three.js 세 겹 + 후처리) · `js/audio.js` 효과음 · `js/voices.js` 외침 음성 폴더
+- `js/techniques.js` 술식 이름 · 안내 글 · `js/effects/<id>/` 술식 이펙트(약속은 `js/effects/README.md`)
+
+## 쓴 것과 이용 조건
+
+- [three.js](https://threejs.org) r187(MIT) · [postprocessing](https://github.com/pmndrs/postprocessing) 6.39.6(Zlib) · [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe) 1.4.0(Apache-2.0)과 손 · 사람 · 얼굴 모델(Google)
+- 안내 카드의 손 그림은 [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) generic-hand 손 모형(MIT)으로 그림(`tools/hands/`)
+- 술식 이름과 설정은 만화 · 애니메이션 주술회전(아쿠타미 게게)과 나루토(키시모토 마사시)의 것이고, 이 앱은 학교 수업을 위해 만든 비영리 팬 작업이다.

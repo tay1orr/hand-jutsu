@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>손 그림 뽑기</title>
+<script type="importmap">{ "imports": { "three": "../../vendor/three/build/three.module.js" } }</script>
+<style>body{margin:0;background:#222}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { loadHand, pose, pinchThumb } from './rig.js';
+import { P, SIGNS } from './poses.js';
+const W = 660, H = 440;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.setClearColor(0, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.append(out);
+// 미디어파이프 21점 ↔ 모형 뼈
+const MP = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
+  ...['index', 'middle', 'ring', 'pinky'].flatMap((n) => [`${n}-finger-phalanx-proximal`, `${n}-finger-phalanx-intermediate`, `${n}-finger-phalanx-distal`, `${n}-finger-tip`])];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const hands = { left: null, right: null };
+const ready = (async () => { hands.right = await loadHand('right'); hands.left = await loadHand('left'); })();
+const D = Math.PI / 180;
+const turnOf = (h) => new THREE.Quaternion().setFromEuler(new THREE.Euler((h.tilt || 0) * D, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rot[0] * D, h.rot[1] * D, h.rot[2] * D, 'ZYX')));
+
+window.drawSign = async (id, { dots = true, spec: given = null } = {}) => {
+  await ready;
+  const spec = given || SIGNS[id]; // given: 자세를 맞춰 볼 때 바로 넘기는 장면
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#ffffff', '#5b4a44', 1.15));
+  const key = new THREE.DirectionalLight('#fff4e6', 2.4); key.position.set(-2.2, 3.2, 4.5); scene.add(key);
+  const rim = new THREE.DirectionalLight(spec.color, 3.2); rim.position.set(2.6, 1.2, -3); scene.add(rim);
+  const rim2 = new THREE.DirectionalLight(spec.color, 1.6); rim2.position.set(-3, -0.5, -2.5); scene.add(rim2);
+  const pts = [];
+  const groups = [];
+  // 같은 쪽 손을 두 번 쓰는 장면은 없으니 모형 하나씩을 다시 구부려 쓴다
+  for (const h of spec.hands) {
+    const hand = hands[h.side];
+    const shape = typeof h.pose === 'string' ? P[h.pose] : h.pose;
+    if (shape.thumb?.touch) pinchThumb(hand, shape);
+    else pose(hand, shape);
+    const g = new THREE.Group();
+    const k = 1 / hand.size;
+    if (h.ringAt) { // 엄지 · 검지 고리의 가운데를 정한 자리(입 앞)에
+      const M = new THREE.Matrix4().compose(new THREE.Vector3(), turnOf(h), new THREE.Vector3(k, k, k)).multiply(hand.toHand);
+      const c0 = new THREE.Vector3();
+      const ks = ['index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip', 'thumb-phalanx-distal', 'thumb-tip'];
+      for (const n of ks) c0.add(hand.bones[n].position);
+      c0.divideScalar(ks.length).applyMatrix4(M);
+      h.pos = [h.ringAt[0] - c0.x, h.ringAt[1] - c0.y, h.ringAt[2] - c0.z];
+    }
+    g.matrixAutoUpdate = false;
+    g.matrix.compose(new THREE.Vector3(...h.pos), turnOf(h), new THREE.Vector3(k, k, k)).multiply(hand.toHand);
+    hand.mesh.material = new THREE.MeshPhysicalMaterial({ color: '#eab795', roughness: 0.6, sheen: 0.5, sheenColor: new THREE.Color('#ff9f80'), sheenRoughness: 0.6 });
+    g.add(hand.root);
+    // 소매(손목 끝을 가림)
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.62, 40, 1), new THREE.MeshStandardMaterial({ color: '#232a42', roughness: 0.85 }));
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 12, 48), new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.5 }));
+    const sleeve = new THREE.Group();
+    const arm = h.arm || 0;
+    if (arm) { // 손목을 잡는 장면: 소매 앞에 맨 팔을 조금 보임
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.38, arm + 0.2, 40, 1), hand.mesh.material);
+      fore.position.y = -(arm + 0.2) / 2 + 0.08; fore.scale.z = 0.92; sleeve.add(fore);
+    }
+    cuff.position.y = -0.42 - arm; trim.rotation.x = Math.PI / 2; trim.position.y = -0.11 - arm;
+    sleeve.add(cuff, trim); sleeve.scale.set(1, 1, 0.74);
+    const place = new THREE.Group(); place.matrixAutoUpdate = false;
+    place.matrix.compose(new THREE.Vector3(...h.pos), turnOf(h), new THREE.Vector3(1, 1, 1));
+    place.add(sleeve);
+    scene.add(g, place);
+    scene.updateMatrixWorld(true);
+    const list = MP.map((n) => new THREE.Vector3().setFromMatrixPosition(hand.bones[n].matrixWorld));
+    pts.push(list); groups.push(g, place);
+  }
+  // 그림 속 손의 관절(카메라 공간 · 손 크기 ≈ 1 · 뒤집기 전) — 판정기가 같은 손을 알아보는지 시험하는 데 쓴다
+  window.lastJoints = spec.hands.map((h, i) => ({ side: h.side === 'right' ? 'Right' : 'Left', pts: pts[i].map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]) }));
+  // 손이 화면에 꽉 차게
+  const all = pts.flat();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of all) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  if (spec.bow) { const c0 = pts[0][0].clone().add(pts[0][9]).multiplyScalar(0.5); y0 = Math.min(y0, c0.y - spec.bow * 0.82); y1 = Math.max(y1, c0.y + spec.bow * 0.98); }
+  if (spec.face) { x1 = Math.max(x1, 0.75); y1 = 0.62; x0 = Math.min(x0, -0.75); y0 = Math.max(y0, -1.25); }
+  const pad = 0.17; x0 -= pad; x1 += pad; y0 -= pad + 0.06; y1 += pad;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; let hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+  if (hw / hh < W / H) hw = (hh * W) / H; else hh = (hw * H) / W;
+  const cam = new THREE.OrthographicCamera(cx - hw, cx + hw, cy + hh, cy - hh, 0.1, 40);
+  cam.position.z = 12; cam.lookAt(0, 0, 0); cam.position.set(0, 0, 12); cam.updateProjectionMatrix();
+  if (spec.bow) { // 활 줌통은 앞 손, 시위는 뒤 손 집게에
+    const [bowHand, stringHand] = pts;
+    const c0 = bowHand[0].clone().add(bowHand[9]).multiplyScalar(0.5);
+    const pin = stringHand[4].clone().add(stringHand[8]).multiplyScalar(0.5);
+    const R = spec.bow, dir = Math.sign(c0.x - pin.x) || 1;
+    const arc = [];
+    for (let a = -62; a <= 62; a += 4) arc.push(new THREE.Vector3(c0.x + dir * (R * Math.cos(a * D) - R), c0.y + 0.12 + R * Math.sin(a * D), c0.z - 0.1));
+    const mat = new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.85 });
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 60, 0.035, 8), mat));
+    for (const e of [arc[0], arc[arc.length - 1]]) scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(e, pin), 2, 0.016, 6), mat));
+  }
+  if (spec.ball) { // 두 손 사이의 자리(구슬)
+    const [bx, by, bz, br] = spec.ball;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(br, 40, 28), new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.22, depthWrite: false }));
+    ball.position.set(bx, by, bz); scene.add(ball);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(br, 0.018, 10, 80), new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.9 })); ring.position.copy(ball.position); scene.add(ring);
+  }
+  renderer.render(scene, cam);
+  const c = out.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+  c.setTransform(-1, 0, 0, 1, W, 0); // 거울 화면과 같게 좌우를 뒤집음
+  if (spec.face) drawFace(c, (x, y) => { const q = new THREE.Vector3(x, y, 0).project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H]; });
+  c.drawImage(renderer.domElement, 0, 0);
+  if (dots) {
+    const to = (p) => { const q = p.clone().project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H]; };
+    for (const list of pts) {
+      const P2 = list.map(to);
+      c.lineCap = 'round';
+      c.strokeStyle = 'rgba(20,16,30,.55)'; c.lineWidth = 7.5;
+      for (const [a, b] of BONES) { c.beginPath(); c.moveTo(...P2[a]); c.lineTo(...P2[b]); c.stroke(); }
+      c.strokeStyle = 'rgba(255,255,255,.92)'; c.lineWidth = 4;
+      for (const [a, b] of BONES) { c.beginPath(); c.moveTo(...P2[a]); c.lineTo(...P2[b]); c.stroke(); }
+      P2.forEach((q, i) => {
+        const tip = i && i % 4 === 0;
+        c.beginPath(); c.arc(q[0], q[1], tip ? 11 : 7.5, 0, Math.PI * 2); c.fillStyle = 'rgba(20,16,30,.6)'; c.fill();
+        c.beginPath(); c.arc(q[0], q[1], tip ? 8.5 : 5.5, 0, Math.PI * 2); c.fillStyle = tip ? spec.color : '#fff'; c.fill();
+      });
+    }
+  }
+  for (const g of groups) scene.remove(g);
+  // 카드에 넣을 크기로 줄여 webp(투명) — 화면에서는 약 120px 너비로 보이니 네 배쯤이면 또렷함
+  const small = document.createElement('canvas'); small.width = 480; small.height = 320;
+  const s = small.getContext('2d'); s.imageSmoothingQuality = 'high'; s.drawImage(out, 0, 0, 480, 320);
+  return small.toDataURL('image/webp', 0.9);
+};
+// 얼굴(입 자리를 알려 주는 바탕 그림 — 손보다 어둡게)
+function drawFace(c, to) {
+  const [cx, cy] = to(0.15, 0.75), [, y1] = to(0, 0.75 + 1.25), k = cy - y1;
+  const el = (x, y, rx, ry, col) => { c.beginPath(); c.ellipse(cx + x * k, cy + y * k, rx * k, ry * k, 0, 0, Math.PI * 2); c.fillStyle = col; c.fill(); };
+  el(0, 0.95, 0.42, 0.5, '#6d5245');
+  el(-0.74, 0.02, 0.13, 0.2, '#7d5f50'); el(0.74, 0.02, 0.13, 0.2, '#7d5f50');
+  c.beginPath(); c.moveTo(cx - 0.72 * k, cy - 0.2 * k); c.bezierCurveTo(cx - 0.78 * k, cy + 0.55 * k, cx - 0.38 * k, cy + 1.0 * k, cx, cy + 1.02 * k);
+  c.bezierCurveTo(cx + 0.38 * k, cy + 1.0 * k, cx + 0.78 * k, cy + 0.55 * k, cx + 0.72 * k, cy - 0.2 * k); c.bezierCurveTo(cx + 0.6 * k, cy - 1.0 * k, cx - 0.6 * k, cy - 1.0 * k, cx - 0.72 * k, cy - 0.2 * k);
+  c.fillStyle = '#8a6a59'; c.fill();
+  c.beginPath(); c.moveTo(cx - 0.8 * k, cy + 0.02 * k); c.bezierCurveTo(cx - 0.95 * k, cy - 1.2 * k, cx + 0.95 * k, cy - 1.2 * k, cx + 0.8 * k, cy + 0.02 * k);
+  c.bezierCurveTo(cx + 0.66 * k, cy - 0.42 * k, cx + 0.2 * k, cy - 0.5 * k, cx + 0.1 * k, cy - 0.36 * k); c.bezierCurveTo(cx - 0.1 * k, cy - 0.52 * k, cx - 0.62 * k, cy - 0.42 * k, cx - 0.8 * k, cy + 0.02 * k);
+  c.fillStyle = '#241d22'; c.fill();
+  for (const s of [-1, 1]) { el(s * 0.3, 0.1, 0.1, 0.055, '#2c2023'); c.beginPath(); c.moveTo(cx + s * 0.16 * k, cy - 0.12 * k); c.lineTo(cx + s * 0.46 * k, cy - 0.16 * k); c.lineWidth = 0.06 * k; c.lineCap = 'round'; c.strokeStyle = '#2c2023'; c.stroke(); }
+  el(0, 0.36, 0.07, 0.045, '#74574a'); el(0, 0.62, 0.11, 0.09, '#4a2c2a');
+}
+window.signIds = Object.keys(SIGNS);
+ready.then(() => (window.handsReady = true));
+</script></body></html>
