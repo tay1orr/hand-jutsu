@@ -14,12 +14,11 @@ import { Outline } from './outline.js';
 import { TestCam } from './testcam.js';
 import { makeCoverMapper } from './handmath.js';
 import { HandTracker } from './tracker.js';
-import { Particles } from './particles.js';
-import { Guardian } from './guardian.js';
+import { Aura } from './aura.js';
 import { SignReader, fistAll } from './signs.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
 import { UI, accentOf } from './ui.js';
-import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures } from './voices.js';
+import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures, unpack } from './voices.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -43,8 +42,8 @@ const vision = new Vision({ delegate: forced || remembered || 'GPU' });
 const outline = new Outline({ delegate: forced || 'GPU' });
 const reader = new SignReader();
 const tracker = new HandTracker();
-const guardian = new Guardian(stage);
-const particles = new Particles(stage);
+const aura = new Aura(stage);
+let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
 const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
 const fxLayer = document.querySelector('#fxLayer');
 
@@ -236,6 +235,13 @@ function frameInfo(dt) {
   return { t: clock.t, dt, hands: S.hands, face: S.face, size: stage.size, sign: S.sign };
 }
 
+async function setAmbient(id) {
+  const m = await import(`./ambient/${id}.js`);
+  ambient?.dispose();
+  ambient = m.default(stage);
+  return m.name;
+}
+
 // ---------- 인 맺기 · 발동 · 풀기 ----------
 function cancelCharge() {
   const c = S.charge;
@@ -390,13 +396,13 @@ function tick(dt) {
 
   // 3) 그리기
   const on = S.mode === 'casting';
-  guardian.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, faceX: S.face?.mouth.x });
+  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, face: S.face?.mouth });
   // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
   if (S.mode === 'idle') {
     const to = S.hands.length ? 0.62 - 0.24 * (S.charge.id ? S.sign.progress : 0) : 0.88;
     stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
   }
-  particles.update(dt, { hands: S.hands, casting: S.mode === 'casting' || S.mode === 'releasing', charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
+  ambient?.update(dt, { mode: S.mode, hands: S.hands, face: S.face, charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
   stage.update(dt);
   stage.render(dt);
   ui.drawDebug(S.debug, S.hands, S.sign, stage.size, debugLine());
@@ -417,6 +423,20 @@ function loop(now) {
 }
 
 // ---------- 시작 ----------
+// 여는 파일로 열었으면 함께 온 음성 · 그림을 먼저 담는다(폴더를 고르지 않아도 되게)
+async function takePack() {
+  if (!location.hash.startsWith('#pack=')) return;
+  const b64 = location.hash.slice(6);
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const files = await unpack(b64);
+    await saveVoiceFiles(files);
+    await savePictureFiles(files);
+  } catch (e) {
+    console.warn('여는 파일에 든 것을 풀지 못함', e);
+  }
+}
+
 async function start() {
   const btn = ui.el.startBtn;
   if (btn.disabled) return;
@@ -425,6 +445,7 @@ async function start() {
   const say = (m) => (ui.el.startMsg.textContent = m);
   try {
     await audio.unlock().catch(() => {});
+    await packed;
     const n = await loadVoices(audio);
     if (TEST) {
       S.source = new TestCam();
@@ -438,9 +459,10 @@ async function start() {
       stage.setVideoSource(video);
       await Promise.all([vision.load(say), outline.load()]);
     }
-    await loadPictures(guardian);
+    await loadPictures(aura);
     say('술식을 준비하는 중');
     await preloadEffects(say);
+    if (params.get('light')) await setAmbient(params.get('light')); // 시안을 고르는 중 — 정해지면 기본으로
     S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
     clock.last = performance.now();
     if (!TEST && !forced && !remembered) {
@@ -478,8 +500,8 @@ async function choosePictures(btn) {
   if (btn) btn.disabled = true;
   try {
     const n = await savePictureFiles(await pickVoiceFiles('image/*'));
-    if (n) await loadPictures(guardian);
-    ui.toast(n ? `그림 ${n}장을 넣었어요` : '기술 이름이 들어간 그림 파일이 없어요', 4);
+    if (n) await loadPictures(aura);
+    ui.toast(n ? `그림 ${n}장을 넣었어요` : '기술 이름이나 캐릭터 이름이 들어간 그림 파일이 없어요', 4);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -571,6 +593,7 @@ window.__jutsu = {
     for (let i = 0; i < n; i++) tick(ms / 1000);
   },
   scene: (name, opts) => S.source?.setScene?.(name, opts),
+  ambient: (id) => setAmbient(id),
   hands: (raw) => S.source?.setRaw?.(raw),
   debug: (on) => ((S.debug = on), ui.setToolState('debug', on)),
   guide: (on) => ui.showGuide(on),
@@ -590,6 +613,6 @@ window.__jutsu = {
 ui.setToolState('sound', true);
 ui.setToolState('debug', S.debug);
 ui.setToolState('guide', true);
-showVoiceState();
+const packed = takePack().then(showVoiceState);
 requestAnimationFrame(loop);
 if (TEST && params.has('autostart')) start();

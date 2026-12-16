@@ -124,7 +124,7 @@ export const SIGNS = [
 /** 술식마다 인을 유지해야 하는 시간(초) */
 export const HOLD = {
   // 두 손을 펴서 드는 것은 다른 인을 맺기 전에 저절로 거쳐 가는 자세라, 자폐원돈과는 더 오래 유지해야 한다
-  // 게이지가 차는 동안 수호령이 나타나므로 1초 남짓
+  // 게이지가 차는 동안 분신이 나타나므로 1초 남짓
   void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.7, love: 1.0,
   purple: 0.9, fuga: 0.9, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
 };

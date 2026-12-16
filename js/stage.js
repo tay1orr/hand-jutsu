@@ -480,7 +480,7 @@ export class Stage {
       this.drawCamera(this.videoTex);
     }
     if (this.maskNew) {
-      // 새 윤곽이 오면 다듬어 건다(이펙트 · 입자 · 수호령도 모두 이 가림판을 함께 씀)
+      // 새 윤곽이 오면 다듬어 건다(이펙트 · 첫 화면의 빛 · 분신도 모두 이 가림판을 함께 씀)
       this.maskNew = false;
       this.smoother ||= new MaskSmoother();
       this.personMat.uniforms.tMask.value = this.smoother.run(this.renderer, this.maskTex, this.camRT.texture);

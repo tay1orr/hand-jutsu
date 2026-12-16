@@ -5,7 +5,7 @@
 import { TECHNIQUES } from './techniques.js';
 
 const STORE = 'voices';
-const PICS = 'pictures'; // 수호령 대신 띄울 그림(같은 방식으로 폴더에서 고름)
+const PICS = 'pictures'; // 분신 대신 띄울 그림(같은 방식으로 폴더에서 고름)
 
 // 음성 · 그림을 따로 담고 판 번호를 적지 않는다(판을 올리면 옛 탭이 열려 있을 때 새 화면이 열리지 못하고 멈춤)
 function openDb(store) {
@@ -61,6 +61,14 @@ export function pickVoiceFiles(accept = 'audio/*,.mp3,.wav,.ogg,.m4a,.webm') {
     });
     input.click();
   });
+}
+
+/** 여는 파일(바탕화면의 손끝 술식.html)이 주소의 # 뒤에 실어 보낸 묶음을 파일들로 푼다. # 뒤는 서버로 가지 않는다. */
+export async function unpack(b64) {
+  const buf = await (await fetch('data:application/octet-stream;base64,' + b64)).arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true);
+  let at = 4 + n;
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).map(([name, type, size]) => new File([buf.slice(at, (at += size))], name, { type }));
 }
 
 /** 고른 파일을 이 브라우저에 담는다. 돌려주는 값: 넣은 것 · 못 맞춘 파일 이름 */
@@ -153,10 +161,12 @@ export async function storedVoiceIds() {
   }
 }
 
-/** 그림 폴더: 파일 이름에 술식 이름이 들어 있으면 그 술식의 수호령 자리에 쓴다. 이 브라우저 안에만 남는다. */
+/** 그림 폴더: 파일 이름에 술식 이름이 있으면 그 술식에, 쓰는 사람 이름(성이나 이름만이라도)이 있으면 그 사람의 술식 모두에 쓴다. 이 브라우저 안에만 남는다. */
 export async function savePictureFiles(files) {
   const chosen = new Map();
-  for (const f of files) if (/^image\//.test(f.type) && matchTechnique(f.name)) chosen.set(matchTechnique(f.name), f);
+  const pics = files.filter((f) => /^image\//.test(f.type));
+  for (const f of pics) for (const t of TECHNIQUES) if (t.user.split(' ').some((n) => f.name.normalize('NFC').includes(n))) chosen.set(t.id, f);
+  for (const f of pics) if (matchTechnique(f.name)) chosen.set(matchTechnique(f.name), f); // 술식 이름이 먼저
   for (const [id, f] of chosen) {
     const data = await f.arrayBuffer();
     await tx('readwrite', (s) => s.put({ type: f.type, data }, id), PICS);
@@ -164,10 +174,10 @@ export async function savePictureFiles(files) {
   return chosen.size;
 }
 
-export async function loadPictures(guardian) {
+export async function loadPictures(aura) {
   try {
     const keys = await tx('readonly', (s) => s.getAllKeys(), PICS), vals = await tx('readonly', (s) => s.getAll(), PICS);
-    for (let i = 0; i < keys.length; i++) await guardian.setPicture(keys[i], new Blob([vals[i].data], { type: vals[i].type }));
+    for (let i = 0; i < keys.length; i++) await aura.setPicture(keys[i], new Blob([vals[i].data], { type: vals[i].type }));
     return keys.length;
   } catch (e) {
     console.warn('그림을 불러오지 못함', e);
