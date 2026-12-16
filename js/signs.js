@@ -128,8 +128,9 @@ export const SIGNS = [
 export const HOLD = {
   // 두 손을 펴서 드는 것은 다른 인을 맺기 전에 저절로 거쳐 가는 자세라, 자폐원돈과는 더 오래 유지해야 한다
   // 게이지가 차는 동안 분신이 나타나므로 1초 남짓
+  // 푸가는 한 손을 쥐고 한 손을 편 것이라, 입자를 가지고 놀다 실수로 나가지 않게 조금 더 길게
   void: 1.1, shrine: 1.1, garden: 1.1, perfection: 1.7, love: 1.0,
-  purple: 0.9, fuga: 0.9, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
+  purple: 0.9, fuga: 1.25, rasengan: 0.9, chidori: 0.9, clone: 0.9, fireball: 0.9,
 };
 
 /** 이번 장면의 인별 점수(부드럽게 하기 전) */

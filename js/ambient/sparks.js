@@ -101,7 +101,7 @@ void main() {
 const DRAW_FS = 'in vec2 q; in vec3 col; uniform float uGain; out vec4 o; void main() { float d = dot(q, q); if (d > 1.) discard; o = vec4(col * uGain * exp(-d * 3.2), 1.); }';
 
 const SHOW_FS = /* glsl */ `
-uniform sampler2D tGlow; uniform float uAspect, uShow, uHands; uniform vec2 uFace;
+uniform sampler2D tGlow; uniform float uAspect, uShow, uHands; uniform vec2 uFace; uniform vec4 uPalm[2];
 in vec2 vUv; out vec4 o;
 ${CAMERA_GLSL}
 void main() {
@@ -110,6 +110,9 @@ void main() {
   vec2 d = (vec2(vUv.x * uAspect, 1. - vUv.y) - uFace) * vec2(5.6, 4.4);
   float face = 1. - smoothstep(.7, 1.9, dot(d, d));
   c *= (1. - b * mix(.86, .42, uHands)) * (1. - face * mix(.9, .72, uHands)) * uShow;   // 몸과 얼굴은 비쳐 보이게
+  float hand = 0.;                                                                       // 손 위에서는 빛을 줄여 손 모양이 보이게
+  for (int i = 0; i < 2; i++) { vec2 h = (vec2(vUv.x * uAspect, 1. - vUv.y) - uPalm[i].xy) / max(uPalm[i].z, .01); hand = max(hand, uPalm[i].w * (1. - smoothstep(1.5, 2.6, length(h)))); }
+  c *= 1. - .84 * hand * b;
   float l = max(c.r, max(c.g, c.b));
   float k = 1. - exp(-l * 1.5); vec3 hue = c / max(l, 1e-4);
   hue = mix(hue, vec3(1.), smoothstep(1.2, 5., l) * .5);                                // 아주 짙은 속만 희게
@@ -123,7 +126,7 @@ export default function create(stage) {
   const shared = { uAspect: { value: 1 }, uHands: { value: 0 }, uCharge: { value: 0 } };
   const sim = { ...cameraUniforms(stage), ...shared, tA: { value: null }, tB: { value: null }, uT: { value: 0 }, uDt: { value: 0 }, uBlast: { value: 0 }, uGate: { value: 1 }, uEm: { value: v4(N) }, uEc: { value: v4(N) }, uPalm: { value: v4(2) }, uAct: { value: v4(2) } };
   const draw = { ...shared, tA: { value: null }, tB: { value: null }, uStreak: { value: 0.02 }, uPx: { value: 0.0016 }, uSide: { value: 1 }, uGain: { value: 1 }, uDye: { value: new THREE.Color('#fff') } };
-  const show = { ...cameraUniforms(stage), ...shared, tGlow: { value: null }, uShow: { value: 1 }, uFace: { value: new THREE.Vector2(0.9, 0.3) } };
+  const show = { ...cameraUniforms(stage), ...shared, uPalm: sim.uPalm, tGlow: { value: null }, uShow: { value: 1 }, uFace: { value: new THREE.Vector2(0.9, 0.3) } };
   const one = (geo, mat) => { const s = new THREE.Scene(), m = new THREE.Mesh(geo, mat); m.frustumCulled = false; s.add(m); return s; };
   const simScene = one(quad, new THREE.ShaderMaterial({ ...G3, uniforms: sim, vertexShader: QUAD_VS, fragmentShader: SIM, blending: THREE.NoBlending }));
   const fadeMat = new THREE.ShaderMaterial({ ...G3, uniforms: { uA: { value: 0 } }, vertexShader: QUAD_VS, fragmentShader: 'uniform float uA; out vec4 o; void main() { o = vec4(0., 0., 0., uA); }', transparent: true });
