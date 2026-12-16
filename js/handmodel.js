@@ -164,8 +164,8 @@ export const SIGN_SCENES = {
   },
   fuga: {
     hands: [
-      { pose: 'fist', side: 'Left', cx: 0.38, cy: 0.56, roll: 75 },
-      { pose: 'pinch', side: 'Right', cx: 0.46, cy: 0.6, roll: 70 },
+      { pose: 'open', side: 'Left', cx: 0.27, cy: 0.56, roll: 0 },
+      { pose: 'fist', side: 'Right', cx: 0.68, cy: 0.58, roll: 0 },
     ],
   },
   rasengan: {

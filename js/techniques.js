@@ -42,7 +42,7 @@ export const TECHNIQUES = [
   {
     id: 'fuga', key: '7', kind: 'attack', work: '주술회전', user: '료멘 스쿠나',
     name: '푸가', hanja: '開', chant: '푸가',
-    guide: '한 손 앞에서 다른 손으로 집게를 만들어요.\n활시위처럼 당겼다가 놓으면 날아가요.',
+    guide: '한 손은 활짝 펴고, 다른 손은 주먹을 쥐어 벌려요.\n활시위를 놓듯 주먹을 펴면 날아가요.',
     voiceNames: ['fuga', '푸가'],
   },
   {

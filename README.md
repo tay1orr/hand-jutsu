@@ -23,7 +23,7 @@
 | Esc | 영역 풀기 |
 | G | 안내 카드 보이기 · 숨기기(카드에 마우스를 올리면 설명) |
 | D | 손 점 보기(관절 · 손가락 펴짐 · 인 점수 · 인식 시간 · 해상도) |
-| M · V · P · B · Q · F | 소리 · 음성 폴더 · 내 그림 폴더 · 첫 화면 빛 바꾸기 · 화질 · 전체 화면 |
+| M · V · P · Q · F | 소리 · 음성 폴더 · 내 그림 폴더 · 화질 · 전체 화면 |
 
 처음 켤 때 손 인식을 그래픽 카드와 CPU 가운데 빠른 쪽으로 고르고 기억한다(`?delegate=gpu|cpu` 로 정할 수 있음).
 화면이 느리면 그리는 해상도를 저절로 조금씩 낮춘다.
@@ -45,7 +45,7 @@ node tools/perf.mjs high      # 초당 프레임 재기
 - `js/tracker.js` 손 이어 따라가기(가려진 손 붙들기) · `js/handmath.js` 손 특징 · `js/signs.js` 인 판정(인을 바꾸려면 여기) · `js/handmodel.js` 가짜 손(시험)
 - `img/signs/` 안내 카드의 손 그림 — `tools/hands/poses.js` 에서 자세를 고치고 `node tools/hands/render.mjs` 로 다시 뽑음
 - `js/stage.js` 무대(three.js 세 겹 + 후처리) · `js/audio.js` 효과음 · `js/voices.js` 외침 음성 폴더
-- `js/ambient/` 기다리는 화면의 빛(약속은 그 안의 README) · `js/aura.js` 거대한 분신
+- `js/ambient/sparks.js` 손에 반응하는 빛 입자(약속은 그 안의 README) · `js/aura.js` 거대한 분신
 - `js/outline.js` 사람 윤곽 읽기(손 인식과 다른 작업자 · 윤곽을 뽑은 장면을 함께 돌려줌) · `js/mask.js` 윤곽 다듬기
 - `js/techniques.js` 술식 이름 · 안내 글 · `js/effects/<id>/` 술식 이펙트(약속은 `js/effects/README.md`)
 

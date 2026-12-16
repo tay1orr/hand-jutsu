@@ -69,13 +69,13 @@ export const SIGNS = {
       { side: 'left', pose: 'point', pos: [0.95, 0, 0], rot: [0, -10, 4] },
     ],
   },
-  // 앞 손은 활을 쥔 주먹, 뒤 손은 시위를 잡은 집게
+  // 활 쏘는 자세: 앞 손은 활짝 펴고, 뒤 손은 시위를 당긴 주먹
   fuga: {
     color: '#ff9a3c',
     bow: 1.25,
     hands: [
-      { side: 'left', pose: 'fist', pos: [1.05, -0.45, 0], rot: [0, -60, 20], arm: 0.2 },
-      { side: 'right', pose: 'pinch', pos: [-1.35, 0.2, 0.15], rot: [0, 40, -78] },
+      { side: 'left', pose: 'open', pos: [1.35, -0.2, 0], rot: [0, -8, 4] },
+      { side: 'right', pose: 'fist', pos: [-1.35, -0.1, 0.1], rot: [0, 8, -4] },
     ],
   },
   // 아래 손은 손바닥이 위, 위 손은 손바닥이 아래

@@ -36,7 +36,10 @@ function pinkyGap(a, b) {
   return m;
 }
 
-// 푸가: 한 손(P)으로 집게를 만들어 다른 손(B) 가까이에서 시작
+// 푸가: 활 쏘는 자세 — 한 손(O)은 활짝 펴고 다른 손(F)은 주먹을 쥐어 옆으로 벌림(손이 겹치지 않아 잘 읽힘)
+// 치도리는 주먹이 편 손의 손목에 붙은 것이라, 떨어져 있을 때만 푸가로 본다
+const bow = (O, F, hs) => AND(O.flat, smooth(0.55, 0.8, F.fist), far(d2(F.palm, O.wrist) / hs, 1.9, 2.6), near(Math.abs(F.palm.y - O.palm.y) / hs, 1.6, 2.6));
+// 예전 모양도 받아 줌: 한 손(P)으로 집게를 만들어 다른 손(B) 가까이
 const fugaPair = (P, B, hs) => AND(P.pinch, near(d2(P.pinchPoint, B.palm) / hs, 1.3, 2.4));
 // 라센간: 아래 손(L)은 펴고, 위 손(U)이 그 위에
 const stack = (L, U, hs) =>
@@ -98,7 +101,7 @@ export const SIGNS = [
   },
   { id: 'love', hands: 1, score: (h) => 0.85 * pose.pinky(h) },
   { id: 'purple', hands: 2, score: (a, b) => AND(pose.point(a), pose.point(b)) },
-  { id: 'fuga', hands: 2, score: (a, b, hs) => Math.max(fugaPair(a, b, hs), fugaPair(b, a, hs)) },
+  { id: 'fuga', hands: 2, score: (a, b, hs) => Math.max(bow(a, b, hs), bow(b, a, hs), fugaPair(a, b, hs), fugaPair(b, a, hs)) },
   { id: 'rasengan', hands: 2, score: (a, b, hs) => Math.max(stack(a, b, hs), stack(b, a, hs)) },
   { id: 'chidori', hands: 2, score: (a, b, hs) => Math.max(grab(a, b, hs), grab(b, a, hs)) },
   {

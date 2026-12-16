@@ -44,9 +44,6 @@ const reader = new SignReader();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
 let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
-const LIGHTS = ['light1', 'light2', 'light3'], LIGHT_KEY = 'jutsu-light-v1';
-let lightId = params.get('light') || localStorage.getItem(LIGHT_KEY);
-if (!params.get('light') && !LIGHTS.includes(lightId)) lightId = LIGHTS[0];
 const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
 const fxLayer = document.querySelector('#fxLayer');
 
@@ -402,7 +399,7 @@ function tick(dt) {
   aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, face: S.face?.mouth });
   // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
   if (S.mode === 'idle') {
-    const to = S.hands.length ? 0.62 - 0.24 * (S.charge.id ? S.sign.progress : 0) : 0.88;
+    const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;
     stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
   }
   ambient?.update(dt, { mode: S.mode, hands: S.hands, face: S.face, charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
@@ -465,7 +462,7 @@ async function start() {
     await loadPictures(aura);
     say('술식을 준비하는 중');
     await preloadEffects(say);
-    await setAmbient(lightId);
+    await setAmbient(params.get('light') || 'sparks');
     S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
     clock.last = performance.now();
     if (!TEST && !forced && !remembered) {
@@ -542,11 +539,6 @@ const tools = {
   },
   voice: (btn) => chooseVoices(btn),
   picture: (btn) => choosePictures(btn),
-  light: async () => {
-    lightId = LIGHTS[(LIGHTS.indexOf(lightId) + 1) % LIGHTS.length];
-    localStorage.setItem(LIGHT_KEY, lightId); // 고른 빛은 다음에 열 때도 그대로
-    ui.toast(`첫 화면 빛: ${await setAmbient(lightId)}`);
-  },
   full: () => toggleFullscreen(),
 };
 
@@ -574,7 +566,7 @@ addEventListener('keydown', (e) => {
   if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
   if (byKey[k]) return trigger(byKey[k].id);
   if (k === 'Escape') return S.mode === 'casting' ? release() : cancelCharge();
-  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', b: 'light', f: 'full' }[k.toLowerCase()];
+  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
   if (m) tools[m]();
 });
 

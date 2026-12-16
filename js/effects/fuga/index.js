@@ -49,27 +49,29 @@ vec3 world(vec2 p){
   c=mix(c,vec3(.04,.002,.001)+heat(embers(p,T)),smoothstep(.48,.86,f));
   return c;
 }`;
+// 시위를 잡은 손: 주먹이거나 집게
+const grip=h=>Math.max(h.pinch,h.fist), hold=h=>h.fist>h.pinch?h.palm:h.pinchPoint;
 export default function create(env) {
   let side,minimum,held=false,drawn=false,released=false,auto,flames;
   const a={},b={};
   function points(s){
     const hands=s.frame.hands, pinch=hands.find(h=>h.side===side);
-    const grip=hands.find(h=>h!==pinch);
+    const other=hands.find(h=>h!==pinch);
     const D=h=>({x:h.x/s.h,y:h.y/s.h});
-    if(grip)follow(a,D(grip.palm),s.dt,23);
-    if(pinch && pinch.pinch>.46) {
-      held=true;follow(b,D(pinch.pinchPoint),s.dt,23);
-      if(dist(a,b)>minimum+Math.max(.09,pinch.hsS/s.h*.56))drawn=true;
-    } else if(held && drawn && pinch && pinch.pinch<.26)released=true;
+    if(other)follow(a,D(other.palm),s.dt,23);
+    if(pinch && grip(pinch)>.46) {
+      held=true;follow(b,D(hold(pinch)),s.dt,23);
+      if(s.t>.5 || dist(a,b)>minimum+Math.max(.09,pinch.hsS/s.h*.56))drawn=true;
+    } else if(held && drawn && pinch && grip(pinch)<.3)released=true;
   }
   return scene(env,{back,end:1.21,fade:.44,look:{bloom:.56,vignette:.63,aberration:.15},
     start(s){
       const hands=s.frame.hands;
-      const p=hands.slice().sort((l,r)=>r.pinch-l.pinch)[0],g=hands.find(h=>h!==p);
-      auto=!g || p.pinch<.5;
+      const p=hands.slice().sort((l,r)=>grip(r)-grip(l))[0],g=hands.find(h=>h!==p);
+      auto=!g || grip(p)<.5;
       side=p?.side;
       Object.assign(a,auto?{x:s.a*.403,y:.512}:{x:g.palm.x/s.h,y:g.palm.y/s.h});
-      Object.assign(b,auto?{x:s.a*.59,y:.54}:{x:p.pinchPoint.x/s.h,y:p.pinchPoint.y/s.h});
+      Object.assign(b,auto?{x:s.a*.59,y:.54}:{x:hold(p).x/s.h,y:hold(p).y/s.h});
       minimum=dist(a,b);held=!auto;
       flames=s.audio.fire({gain:.32});s.audio.whoosh(.83,{gain:.38,from:85,to:1560});
     },
