@@ -44,6 +44,9 @@ const reader = new SignReader();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
 let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
+const LIGHTS = ['light1', 'light2', 'light3'], LIGHT_KEY = 'jutsu-light-v1';
+let lightId = params.get('light') || localStorage.getItem(LIGHT_KEY);
+if (!params.get('light') && !LIGHTS.includes(lightId)) lightId = LIGHTS[0];
 const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
 const fxLayer = document.querySelector('#fxLayer');
 
@@ -462,7 +465,7 @@ async function start() {
     await loadPictures(aura);
     say('술식을 준비하는 중');
     await preloadEffects(say);
-    if (params.get('light')) await setAmbient(params.get('light')); // 시안을 고르는 중 — 정해지면 기본으로
+    await setAmbient(lightId);
     S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
     clock.last = performance.now();
     if (!TEST && !forced && !remembered) {
@@ -539,6 +542,11 @@ const tools = {
   },
   voice: (btn) => chooseVoices(btn),
   picture: (btn) => choosePictures(btn),
+  light: async () => {
+    lightId = LIGHTS[(LIGHTS.indexOf(lightId) + 1) % LIGHTS.length];
+    localStorage.setItem(LIGHT_KEY, lightId); // 고른 빛은 다음에 열 때도 그대로
+    ui.toast(`첫 화면 빛: ${await setAmbient(lightId)}`);
+  },
   full: () => toggleFullscreen(),
 };
 
@@ -566,7 +574,7 @@ addEventListener('keydown', (e) => {
   if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
   if (byKey[k]) return trigger(byKey[k].id);
   if (k === 'Escape') return S.mode === 'casting' ? release() : cancelCharge();
-  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
+  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', b: 'light', f: 'full' }[k.toLowerCase()];
   if (m) tools[m]();
 });
 

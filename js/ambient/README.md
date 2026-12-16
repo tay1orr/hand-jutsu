@@ -19,7 +19,7 @@ export default function create(stage) {
 
 `f` 에 들어 있는 것
 - `mode` `'idle'`(기다림 · 맺는 중) · `'casting'`(술식이 펼쳐짐) · `'releasing'` · `'cooldown'`(막 끝남)
-- `hands` 보이는 손 0~2개. 하나마다 `palm {x,y}`(손바닥 가운데) · `lm[21] {x,y}`(관절) · `hsS`(손 크기 px) — 모두 **왼쪽 위가 (0,0)인 화면 px**. `stage.top` 좌표로는 `stage.toTop(x, y)`
+- `hands` 보이는 손 0~2개. 하나마다 `palm {x,y}`(손바닥 가운데) · `p[21] {x,y}`(관절) · `covered`(가려져서 앞 자리를 붙들고 있는 손) · `hsS`(손 크기 px) — 모두 **왼쪽 위가 (0,0)인 화면 px**. `stage.top` 좌표로는 `stage.toTop(x, y)`
 - `face` 없으면 null · `face.mouth {x,y}` 화면 px
 - `charge` 게이지 0~1 · `color` 맺는 중인 술식의 색('#rrggbb', 맺는 중이 아니면 null)
 

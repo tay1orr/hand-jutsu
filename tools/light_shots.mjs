@@ -22,9 +22,11 @@ try {
     await go(4), await shot('2_기다림_5초');
     await p.run("__jutsu.scene('idleTogether')"), await go(0.4), await shot('3_손_0.4초');
     await go(1.6), await shot('4_손_2초');
-    await p.run("__jutsu.scene('void')"), await go(0.75), await shot('5_게이지_절반');
-    await go(0.35), await shot('6_게이지_끝');
-    await p.run("__jutsu.trigger('void')"), await go(0.2), await shot('7_발동_0.2초');
+    // 손을 바꾸면 가려진 손을 잠시 붙들고 있으므로, 시각이 아니라 실제 게이지 값에 맞춰 찍는다
+    const until = (cond) => p.run(`(() => { for (let i = 0; i < 150; i++) { __jutsu.step(1000 / 30, 1); const s = __jutsu.state(); if (${cond}) break; } })()`);
+    await p.run("__jutsu.scene('void')"), await until('s.progress >= 0.5'), await shot('5_게이지_절반');
+    await until('s.progress >= 0.93'), await shot('6_게이지_끝');
+    await until("s.mode === 'casting'"), await go(0.2), await shot('7_발동_0.2초');
     await p.run('__jutsu.finish(); __jutsu.scene(null)'), await go(3);
     // 한 장면 그리는 시간: 빛이 있을 때 − 없을 때(그래픽 카드가 끝낼 때까지 기다려 잼)
     const ms = `(() => { const gl = __jutsu.stage.renderer.getContext(), px = new Uint8Array(4), t = []; for (let i = 0; i < 40; i++) { const a = performance.now(); __jutsu.step(1000 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - a); } return t.sort((x, y) => x - y)[20]; })()`;
