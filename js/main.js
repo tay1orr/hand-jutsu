@@ -181,6 +181,7 @@ function makeEnv(tech, seed = 1) {
         audio.lastVoice?.stop(0.12);
         return part ? audio.playVoice(`${tech.id}~${part}`, opts) : playVoice(tech, opts);
       },
+      stop: (fade = 0.2) => audio.lastVoice?.stop(fade),
     },
     /** 손을 떠나는 순간 한 번 부른다 */
     launch: () => {

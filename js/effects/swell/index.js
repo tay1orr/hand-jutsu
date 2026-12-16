@@ -242,7 +242,7 @@ function surfSound(audio) {
 }
 
 // 안 내밀어도 나가는 시각 · 끝. 모으는 음성이 있으면 그 음성이 끝날 때까지 계속 모을 수 있다(내밀면 그때 바로 나감).
-const AUTO = 2.5, END = 5.05, TAIL = 4.1;
+const AUTO = 1.3, TAIL = 2.5;
 
 // 화면에서 좌우 순서가 자주 바뀌는 자세라 두 손의 크기를 작은 쪽부터 짝짓는다.
 function sizes(s) {
@@ -254,7 +254,7 @@ function sizes(s) {
 function surface(s) {
   const {U,V,t} = s, f = Math.max(0,s.fly);
   const approach = smooth(0,.67,f);
-  U.z = Math.max(smooth(-.05,1.92,t),smooth(0,.33,f));
+  U.z = Math.max(smooth(-.05,1.15,t),smooth(0,.33,f));
   const size = .95+.05*Math.sin(t*3.4)+.12*U.w;
   V.x = (.23+.32*U.z)*size+approach*(.34+.32*s.a);
   V.y = (.069+.105*U.z)*size+approach*.36;
@@ -265,15 +265,21 @@ function surface(s) {
 export default function create(env) {
   if (!water) preload(env);
   let initial, held = 0, sound, auto = AUTO;
+  // 모으는 음성은 게이지가 찰 때부터(키보드로 바로 펼치면 발동할 때부터) 한 번만
+  let chant = null;
+  const speak = (now) => {
+    if (chant || !env.voice.has('charge')) return;
+    chant = { at: now, d: env.voice.play({ part: 'charge' }) };
+  };
   const spec = {
     back, textures: { water }, fade: .65,
     look: { bloom: env.quality==='low' ? .34 : .43, vignette: .52, threshold: .69 },
     start(s) {
       initial = sizes(s);
       s.U.set(s.M.x,s.M.y,0,0);
-      s.stop = END;
-      const d = env.voice.has('charge') ? env.voice.play({ part: 'charge' }) : 0;
-      if (d) auto = Math.max(AUTO, d - .15);
+      s.stop = AUTO+TAIL;
+      speak(s.frame.t);
+      if (chant) auto = Math.max(.4, chant.at+chant.d-s.frame.t-.08);
       surface(s);
       sound = surfSound(s.audio);
       s.audio.whoosh(.91,{gain:.29,from:120,to:1380,pan:-.55});
@@ -301,7 +307,8 @@ export default function create(env) {
     },
     fire(s) {
       // 빨리 밀어도 파도가 덮이는 속도는 같다. 남은 시간은 잔물결에 쓴다.
-      if (auto > AUTO) s.stop = s.t + TAIL;
+      s.stop = s.t+TAIL;
+      chant = null;
       spec.end = s.stop-s.t;
       env.launch();
       env.voice.play();
@@ -311,5 +318,10 @@ export default function create(env) {
       s.post.shake(5,.46,13);
     }
   };
-  return Object.assign(scene(env,spec), { voice: 'manual' }); // 외침은 손을 떠날 때
+  const fx = scene(env,spec), { charge, dispose } = fx;
+  return Object.assign(fx, {
+    voice: 'manual', // 외침은 손을 떠날 때
+    charge(p, f) { if (p > .2) speak(f.t); charge?.(p, f); },
+    dispose() { if (chant) env.voice.stop(.15); dispose?.call(fx); }, // 맺다가 풀면 외침도 멈춤
+  });
 }
