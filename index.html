@@ -33,14 +33,14 @@
   </div>
 
   <div id="subtitle"><b id="subMain"></b><span id="subSub"></span></div>
-  <div id="coach" aria-live="polite"></div>
-  <p id="hint">아래 손 모양을 따라 하면 기술이 나가요</p>
+  <div id="say" role="status"><p><b id="sayName"></b><span id="sayText"></span></p></div>
+  <p id="soundAsk">화면을 한 번 누르면 소리가 나요</p>
   <div id="toast" role="status"></div>
 
   <nav id="tools" aria-label="도구">
     <button type="button" data-tool="home" title="처음 화면으로 (H)">처음으로</button>
     <button type="button" data-tool="guide" title="안내 카드 보이기, 숨기기 (G)" aria-pressed="true">안내</button>
-    <button type="button" data-tool="debug" title="손 점 보기 (D)" aria-pressed="false">손 점</button>
+    <button type="button" data-tool="dots" title="손 점 켜고 끄기 (D)" aria-pressed="true">손 점</button>
     <button type="button" data-tool="voice" title="외침 음성 폴더 고르기 (V)">음성</button>
     <button type="button" data-tool="picture" title="내 그림 폴더 고르기 (P)">그림</button>
     <button type="button" data-tool="sound" title="소리 켜고 끄기 (M)" aria-pressed="true">소리</button>
@@ -55,6 +55,7 @@
     <p>연습 <b id="practiceTime">1:30</b></p>
     <button type="button" id="tryBtn">도전하기</button>
   </div>
+  <div id="splash"><b></b><p></p></div>
 
   <!-- 도전 -->
   <div id="count" aria-live="assertive"><p>나오는 손 모양 5개를 빨리 따라 해요</p><b>3</b></div>

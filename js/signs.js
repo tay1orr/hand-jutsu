@@ -30,7 +30,7 @@ const twoVee = (a, b) => AND(veeSoft(a), veeSoft(b), Math.max(pose.vee(a), pose.
 const folded3 = (h) => AND(1 - h.ext.index, 1 - h.ext.middle, 1 - h.ext.ring);
 
 // 두 손 새끼손가락이 얼마나 가까운가(마디 아무 곳끼리)
-function pinkyGap(a, b) {
+export function pinkyGap(a, b) {
   let m = Infinity;
   for (const i of [18, 19, 20]) for (const j of [18, 19, 20]) m = Math.min(m, d2(a.raw[i], b.raw[j]));
   return m;
@@ -42,7 +42,7 @@ const bow = (O, F, hs) => AND(O.flat, smooth(0.55, 0.8, F.fist), far(d2(F.palm, 
 // 예전 모양도 받아 줌: 한 손(P)으로 집게를 만들어 다른 손(B) 가까이
 const fugaPair = (P, B, hs) => AND(P.pinch, near(d2(P.pinchPoint, B.palm) / hs, 1.3, 2.4));
 // 너울파: 두 손목을 붙이고, 위 손(U)은 손가락이 위로 · 아래 손(D)은 아래로 활짝(손바닥 둘이 다 보여 서로 가리지 않음)
-const apart = (U, D) => Math.min(smooth(0.2, 0.6, -U.dir.middle.y), smooth(0.2, 0.6, D.dir.middle.y));
+export const apart = (U, D) => Math.min(smooth(0.2, 0.6, -U.dir.middle.y), smooth(0.2, 0.6, D.dir.middle.y));
 const fanned = (U, D, hs) => AND(spread(U), spread(D), apart(U, D), far((D.palm.y - U.palm.y) / hs, 0.3, 0.8), near(d2(U.wrist, D.wrist) / hs, 1.0, 1.8));
 // 라센간: 아래 손(L)은 펴고, 위 손(U)이 그 위에(손가락이 위아래로 갈라져 있으면 너울파)
 const stack = (L, U, hs) =>
@@ -57,14 +57,14 @@ const stack = (L, U, hs) =>
 // 치도리: 한 손(G)이 주먹 쥐듯 다른 손(O)의 손목을 잡음. 다른 손은 주먹이 아님(두 주먹 = 풀기와 헷갈리지 않게)
 const grab = (G, O, hs) => AND(smooth(0.55, 0.8, G.fist), near(d2(G.palm, O.wrist) / hs, 0.8, 1.5), near(O.fist, 0.7, 0.9), 1 - O.pinch);
 // 검지 · 중지를 세운 손의 축(두 손가락 방향의 평균)
-const veeAxis = (h) => {
+export const veeAxis = (h) => {
   const x = h.dir.index.x + h.dir.middle.x, y = h.dir.index.y + h.dir.middle.y;
   const l = Math.hypot(x, y) || 1;
   return { x: x / l, y: y / l };
 };
 const pointingUp = (h) => smooth(0.4, 0.75, -veeAxis(h).y);
 // 두 손의 손가락이 서로 바깥쪽을 향하는 정도(새 날개)
-const outward = (a, b) => {
+export const outward = (a, b) => {
   const ux = a.palm.x - b.palm.x, uy = a.palm.y - b.palm.y, l = Math.hypot(ux, uy) || 1;
   const u = { x: ux / l, y: uy / l };
   return Math.min(dot2(a.dir.middle, u), -dot2(b.dir.middle, u));
@@ -72,11 +72,11 @@ const outward = (a, b) => {
 // 손가락이 위로(손을 들어 올림) — 벌리면 손이 바깥으로 기울므로 비스듬해도 됨
 const upright = (h) => smooth(0, 0.4, -h.dir.middle.y);
 // 대강 편 손: 한 손가락쯤 덜 펴져도 됨(벌린 손은 비스듬히 보여 새끼나 검지가 굽은 것처럼 읽힘)
-const spread = (h) => {
+export const spread = (h) => {
   const v = [h.ext.index, h.ext.middle, h.ext.ring, h.ext.pinky].sort((a, b) => a - b);
   return AND(smooth(0.3, 0.6, (v[0] + v[1]) / 2), v[2]);
 };
-const gap = (a, b, hs) => d2(a.palm, b.palm) / hs;
+export const gap = (a, b, hs) => d2(a.palm, b.palm) / hs;
 
 /**
  * 인 목록. hands: 1 이면 score(손, 얼굴) · 2 이면 score(손A, 손B, 평균 손 크기 px).

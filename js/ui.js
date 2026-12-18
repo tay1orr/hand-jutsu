@@ -5,6 +5,9 @@ import { BONES, FINGERS } from './handmath.js';
 
 const $ = (sel) => document.querySelector(sel);
 
+// 관절 번호 → 어느 손가락인지
+const FINGER_OF = Object.fromEntries([...Object.entries(FINGERS).flatMap(([f, idx]) => idx.map((i) => [i, f])), ...[2, 3, 4].map((i) => [i, 'thumb'])]);
+
 // 술식마다 안내 그림의 색
 const ACCENT = {
   void: '#8ec5ff', shrine: '#ff6b5e', garden: '#9d8cff', perfection: '#c7f08a', love: '#ffd36e',
@@ -23,7 +26,8 @@ export class UI {
     this.el = {
       start: $('#start'), startBtn: $('#startBtn'), startMsg: $('#startMsg'), voiceState: $('#voiceState'),
       tools: $('#tools'), guide: $('#guide'), charge: $('#charge'), chargeRing: $('#chargeRing'), chargeName: $('#chargeName'), chargeHint: $('#chargeHint'),
-      subtitle: $('#subtitle'), subMain: $('#subMain'), subSub: $('#subSub'), toast: $('#toast'), coach: $('#coach'), debug: $('#debug'), stats: $('#stats'),
+      subtitle: $('#subtitle'), subMain: $('#subMain'), subSub: $('#subSub'), toast: $('#toast'),
+      say: $('#say'), sayBox: $('#say p'), sayName: $('#sayName'), sayText: $('#sayText'), debug: $('#debug'), stats: $('#stats'),
     };
     this.cards = new Map();
     this.guideOn = true;
@@ -70,16 +74,28 @@ export class UI {
     this.el.chargeHint.textContent = progress < 1 ? '그대로 유지해요' : '발동';
   }
 
-  /** 손가락 도움말 한 줄(안내 카드 바로 위) · 그 술식의 카드도 밝힘 */
-  showCoach(tip) {
-    const key = tip ? tip.id + tip.text : '';
-    if (key === this.coachKey) return;
-    this.coachKey = key;
-    this.el.coach.classList.toggle('on', !!tip);
-    for (const [cid, card] of this.cards) card.classList.toggle('hint', cid === tip?.id);
-    if (!tip) return;
-    this.el.coach.style.setProperty('--accent', accentOf(tip.id));
-    this.el.coach.innerHTML = `<b>${byId[tip.id].name}</b>${tip.text}`;
+  /**
+   * 지금 할 일 한 줄(화면 위쪽에 크게). 말이 바뀔 때마다 톡 튀어 눈에 띄게 하고, 그 술식의 안내 카드도 밝힌다
+   * @param {{kind:string, text:string, id?:string, name?:string, p?:number}|null} m
+   */
+  say(m) {
+    const { say, sayBox, sayName, sayText } = this.el, key = m ? [m.kind, m.name, m.text].join() : '';
+    if (m) say.style.setProperty('--p', (m.p ?? 0).toFixed(3));
+    if (key === this.sayKey) return;
+    this.sayKey = key;
+    say.classList.toggle('on', !!m);
+    for (const [cid, card] of this.cards) card.classList.toggle('hint', cid === m?.id);
+    if (!m) return;
+    say.dataset.kind = m.kind;
+    if (m.id) say.style.setProperty('--accent', accentOf(m.id));
+    sayName.textContent = m.name || '';
+    sayText.textContent = m.text;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) sayBox.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.06)', offset: 0.6 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }
+
+  /** 연습에서 해 본 술식의 카드에 표시 */
+  markTried(ids) {
+    for (const [id, card] of this.cards) card.classList.toggle('done', ids.has(id));
   }
 
   hideCharge() {
@@ -116,56 +132,81 @@ export class UI {
     if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
-  /** 손 점 보기: 관절 · 뼈 · 손가락 펴짐(초록) / 접힘(회색) · 인 점수 */
-  drawDebug(on, hands, sign, size, extra = '') {
+  /**
+   * 카메라에 비친 손 위의 점과 뼈: 펴진 손가락은 초록 점, 접힌 손가락은 회색 점
+   * @param {{i:number, f:string, act:string}[]} marks 고칠 손가락 — 빨갛게 하고 손끝에 할 일을 적음
+   * @param {string|null} tint 맺는 중인 술식의 색
+   * @param {boolean} nums 살펴보기용 숫자도(Shift+D)
+   */
+  drawHands(hands, size, { dots, nums, marks, tint, alpha }) {
     const cv = this.el.debug;
-    if (!on) {
-      if (cv.dataset.on === '1') {
-        cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
-        cv.dataset.on = '0';
-        this.el.stats.textContent = '';
-      }
-      return;
-    }
-    cv.dataset.on = '1';
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    if (cv.width !== Math.round(size.w * dpr)) {
-      cv.width = Math.round(size.w * dpr);
-      cv.height = Math.round(size.h * dpr);
-    }
+    if (!dots && !nums) hands = [];
+    if (!hands.length && !this.drawn) return;
+    this.drawn = hands.length > 0;
+    const w = Math.round(size.w), h = Math.round(size.h);
+    if (cv.width !== w || cv.height !== h) Object.assign(cv, { width: w, height: h });
     const c = cv.getContext('2d');
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, size.w, size.h);
-    c.lineCap = 'round';
-    for (const h of hands) {
-      c.strokeStyle = 'rgba(255,255,255,0.8)';
-      c.lineWidth = 3;
-      for (const [a, b] of BONES) {
-        c.beginPath();
-        c.moveTo(h.p[a].x, h.p[a].y);
-        c.lineTo(h.p[b].x, h.p[b].y);
-        c.stroke();
-      }
-      const fingerOf = {};
-      for (const [k, idx] of Object.entries(FINGERS)) for (const i of idx.slice(1)) fingerOf[i] = k;
-      for (const i of [2, 3, 4]) fingerOf[i] = 'thumb';
-      for (let i = 0; i < 21; i++) {
-        const k = fingerOf[i];
-        const e = k ? h.ext[k] : 0.5;
-        c.fillStyle = k ? `rgb(${Math.round(120 - e * 80)},${Math.round(130 + e * 125)},${Math.round(130 - e * 30)})` : '#fff';
-        c.beginPath();
-        c.arc(h.p[i].x, h.p[i].y, i % 4 === 0 && i ? 7 : 5, 0, Math.PI * 2);
-        c.fill();
-      }
+    c.globalAlpha = alpha;
+    c.clearRect(0, 0, w, h);
+    c.lineCap = c.lineJoin = 'round';
+    for (const [i, hand] of hands.entries()) {
+      if (dots) this.drawHand(c, hand, marks.filter((m) => m.i === i), tint, size.h);
+      if (!nums) continue;
+      const pct = (f) => (hand.ext[f] * 100) | 0;
       c.font = '600 15px "Pretendard", "Malgun Gothic", sans-serif';
+      c.textAlign = 'center';
       c.fillStyle = '#fff';
-      c.fillText(`${h.side === 'Right' ? '오른손' : '왼손'}  엄${(h.ext.thumb * 100) | 0} 검${(h.ext.index * 100) | 0} 중${(h.ext.middle * 100) | 0} 약${(h.ext.ring * 100) | 0} 새${(h.ext.pinky * 100) | 0}`, h.wrist.x - 90, h.wrist.y + 28);
+      c.fillText(`${hand.side === 'Right' ? '오른손' : '왼손'}  엄${pct('thumb')} 검${pct('index')} 중${pct('middle')} 약${pct('ring')} 새${pct('pinky')}`, hand.wrist.x, hand.wrist.y + 28);
     }
-    const top = Object.entries(sign.scores || {})
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([k, v]) => `${byId[k]?.name || k} ${(v * 100) | 0}`)
-      .join('\n');
-    this.el.stats.textContent = `인 점수\n${top}\n${extra}`;
+  }
+
+  drawHand(c, hand, marks, tint, screenH) {
+    const k = Math.max(0.7, Math.min(1.7, hand.hsS / 100)), fix = new Set(marks.map((m) => m.f)); // 손이 크게 보이면 선도 굵게
+    const line = (bones, color, width) => {
+      c.strokeStyle = color;
+      c.lineWidth = width * k;
+      c.beginPath();
+      for (const [a, b] of bones) {
+        c.moveTo(hand.p[a].x, hand.p[a].y);
+        c.lineTo(hand.p[b].x, hand.p[b].y);
+      }
+      c.stroke();
+    };
+    const bad = BONES.filter(([a, b]) => fix.has(FINGER_OF[b]) && FINGER_OF[a] === FINGER_OF[b]);
+    line(BONES, 'rgba(0,0,0,.5)', 8);
+    line(BONES, tint || '#fff', 4);
+    if (bad.length) line(bad, '#fff', 15), line(bad, '#e5321c', 10);
+    for (let i = 0; i < 21; i++) {
+      const f = FINGER_OF[i], e = f ? hand.ext[f] : 1, tip = i % 4 === 0 && i > 0;
+      c.beginPath();
+      c.arc(hand.p[i].x, hand.p[i].y, (tip ? 9 : 5.5) * k, 0, Math.PI * 2);
+      c.fillStyle = fix.has(f) ? '#e5321c' : tint || (f ? `rgb(${Math.round(120 - e * 80)},${Math.round(130 + e * 125)},${Math.round(130 - e * 30)})` : '#fff');
+      c.fill();
+      c.lineWidth = (tip ? 2.5 : 1.5) * k;
+      c.strokeStyle = fix.has(f) || tint ? '#fff' : 'rgba(0,0,0,.6)';
+      c.stroke();
+    }
+    if (marks.length > 2) return; // 여러 손가락이면 색만(글은 위 안내에 있음)
+    const px = Math.round(screenH * 0.028);
+    c.font = `800 ${px}px "Pretendard", "Malgun Gothic", sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (const { f, act } of marks) {
+      const tip = hand.p[FINGERS[f][3]], root = hand.p[FINGERS[f][0]], len = Math.hypot(tip.x - root.x, tip.y - root.y) || 1;
+      const x = tip.x + ((tip.x - root.x) / len) * px * 2.1, half = c.measureText(act).width / 2 + px * 0.5;
+      const y = Math.max(screenH * 0.24, tip.y + ((tip.y - root.y) / len) * px * 1.5); // 위 안내판에 가리지 않게
+      c.fillStyle = '#e5321c';
+      c.fillRect(x - half, y - px * 0.78, half * 2, px * 1.5);
+      c.fillStyle = '#fff';
+      c.fillText(act, x, y);
+    }
+    c.textBaseline = 'alphabetic';
+  }
+
+  /** 살펴보기용 숫자: 인 점수 위에서 넷 · 인식 시간 */
+  showStats(s) {
+    const top = s && Object.entries(s.scores).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${byId[k].name} ${(v * 100) | 0}`);
+    const text = s ? ['인 점수', ...top, s.extra].join('\n') : '';
+    if (this.el.stats.textContent !== text) this.el.stats.textContent = text;
   }
 }

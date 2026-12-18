@@ -12,7 +12,6 @@ body { word-break: keep-all; }
 
 /* 첫 화면 · 결과: 왼쪽은 흰 지면, 무대는 오른쪽만 */
 body:is([data-screen="home"], [data-screen="result"]) :is(#stage, #debug, #fxLayer) { left: 35vw; width: 65vw; }
-body[data-screen="home"] #charge { left: 35vw; }
 body:is([data-screen="home"], [data-screen="result"]) #subtitle { left: 68vw; }
 
 /* ---------- 흰 지면(첫 화면 · 결과) ---------- */
@@ -80,11 +79,11 @@ body:is([data-screen="home"], [data-screen="result"]) #subtitle { left: 68vw; }
 .sheet .msg { min-height: 1.6em; margin: calc(var(--u) * .4) 0 calc(var(--u) * .6); font: 600 calc(var(--u) * 1)/1.6 var(--font); color: var(--red); }
 
 /* ---------- 연습 · 도전: 화면 위 흰 조각들 ---------- */
-#practice, #count, #quiz, #card, #hint { visibility: hidden; }
-body[data-screen="practice"] :is(#practice, #hint.on), body[data-screen="count"] #count, body[data-screen="quiz"] :is(#quiz, #card) { visibility: visible; }
+#practice, #count, #quiz, #card { visibility: hidden; }
+body[data-screen="practice"] :is(#practice, #card), body[data-screen="count"] #count, body[data-screen="quiz"] :is(#quiz, #card) { visibility: visible; }
 
 #practice, #quiz { position: fixed; z-index: 9; left: 50%; top: calc(var(--u) * 1.4); transform: translateX(-50%); display: flex; filter: drop-shadow(0 calc(var(--u) * .2) calc(var(--u) * .5) rgba(0, 0, 0, .45)); }
-#practice p, #practice button, #quiz p, #quiz ol, #hint, #count p {
+#practice p, #practice button, #quiz p, #quiz ol, #say p, #soundAsk, #splash p, #count p {
   --cut: calc(var(--u) * 1.1); margin: 0; display: flex; align-items: center; background: #fff; color: #000;
   clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
 }
@@ -93,15 +92,28 @@ body[data-screen="practice"] :is(#practice, #hint.on), body[data-screen="count"]
 #practice b { font: 400 calc(var(--u) * 2.3)/1 var(--title); min-width: 2em; }
 #practice button { margin-left: calc(var(--u) * -.65); padding: 0 calc(var(--u) * 2.4); border: 0; cursor: pointer; background: var(--red); color: #fff; font: 400 calc(var(--u) * 1.7)/1 var(--title); }
 #practice button:hover, #practice button:focus-visible { background: #000; outline: 0; }
-#hint {
-  position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(min(1600px, 100vw - 20px) / 12 * .667 + 66px); white-space: nowrap;
-  padding: calc(var(--u) * .75) calc(var(--u) * 2.2) calc(var(--u) * .65); font: 400 calc(var(--u) * 1.75)/1 var(--title);
-}
-#coach.on + #hint { opacity: 0; }
+#practice.soon b { color: var(--red); }
 
-#count { position: fixed; z-index: 9; inset: 0; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 1.5); background: rgba(0, 0, 0, .35); }
-#count p { padding: calc(var(--u) * .95) calc(var(--u) * 2.6) calc(var(--u) * .85); font: 400 calc(var(--u) * 2.1)/1 var(--title); }
-#count b { font: 400 calc(var(--u) * 17)/1 var(--title); color: #fff; -webkit-text-stroke: calc(var(--u) * 1) #000; paint-order: stroke fill; }
+/* 지금 할 일 한 줄: 할 일은 흰 조각, 고칠 것은 노랑, 그대로 유지는 술식 색이 차오름, 지금 바로 할 동작은 빨강, 잘됨은 검정 */
+#say { position: fixed; z-index: 8; left: 50%; top: calc(var(--u) * 6.8); transform: translateX(-50%); opacity: 0; transition: opacity .18s; pointer-events: none; filter: drop-shadow(0 calc(var(--u) * .2) calc(var(--u) * .5) rgba(0, 0, 0, .5)); }
+#say.on { opacity: 1; }
+#say p { position: relative; overflow: hidden; gap: calc(var(--u) * .9); padding: calc(var(--u) * 1) calc(var(--u) * 2.8) calc(var(--u) * .85); font: 400 calc(var(--u) * 2.7)/1.1 var(--title); white-space: nowrap; }
+#say p::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+#say b, #say span { position: relative; font-weight: 400; }
+#sayName { font-size: .72em; padding: .18em .5em .1em; background: #000; color: #fff; }
+#sayName:empty { display: none; }
+#say[data-kind="fix"] p { background: #ffdc2e; }
+#say:is([data-kind="do"], [data-kind="hold"]) p::before { transform: scaleX(var(--p)); }
+#say[data-kind="go"] p { background: var(--red); color: #fff; }
+#say[data-kind="good"] p { background: #000; color: #fff; }
+
+/* 새 화면이 무엇인지 잠깐 크게(왼쪽 카드는 어두워지지 않게 그 아래에) */
+#splash, #count { position: fixed; z-index: 7; inset: 0; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 1.5); background: rgba(0, 0, 0, .35); }
+#splash { visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s; pointer-events: none; }
+#splash.on { visibility: visible; opacity: 1; }
+#splash b { font: 400 calc(var(--u) * 7)/1 var(--title); color: #fff; -webkit-text-stroke: calc(var(--u) * .7) #000; paint-order: stroke fill; }
+#splash p, #count p { padding: calc(var(--u) * .95) calc(var(--u) * 2.6) calc(var(--u) * .85); font: 400 calc(var(--u) * 2.4)/1 var(--title); }
+#count b { min-height: 1em; font: 400 calc(var(--u) * 17)/1 var(--title); color: #fff; -webkit-text-stroke: calc(var(--u) * 1) #000; paint-order: stroke fill; }
 #count b.pop { animation: pop .9s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes pop { 0% { transform: scale(1.9); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(.92); opacity: 0; } }
 
@@ -114,7 +126,7 @@ body[data-screen="practice"] :is(#practice, #hint.on), body[data-screen="count"]
 #quiz p { margin-left: calc(var(--u) * -.65); padding: calc(var(--u) * .85) calc(var(--u) * 2.3) 0 calc(var(--u) * 1.6); font: 400 calc(var(--u) * 1.5)/1 var(--title); align-items: baseline; }
 #clock { font-weight: 400; font-size: calc(var(--u) * 3.1); min-width: 2.9em; text-align: right; margin-right: .1em; }
 
-/* 도전 카드: 사람을 가리지 않게 왼쪽 아래에 한 장 */
+/* 손 모양 카드(연습 · 도전): 사람을 가리지 않게 왼쪽 아래에 한 장 */
 #card { position: fixed; z-index: 8; left: calc(var(--u) * 1.6); bottom: calc(var(--u) * 1.8); width: calc(var(--u) * 26); margin: 0; background: #fff; color: #000; padding: calc(var(--u) * .5); box-shadow: 0 0 0 calc(var(--u) * .22) #000; transform: translateX(-120%) rotate(-1.4deg); }
 #card.in { transform: rotate(-1.4deg); transition: transform .32s cubic-bezier(.2, .9, .3, 1.12); }
 #card.in.out { transform: translateX(-120%) rotate(-5deg); transition: transform .4s .75s cubic-bezier(.6, 0, .9, .4); }
@@ -122,18 +134,25 @@ body[data-screen="practice"] :is(#practice, #hint.on), body[data-screen="count"]
 #card img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #card i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * .5); background: #000; transform-origin: left; }
 #card figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: calc(var(--u) * .7) calc(var(--u) * .5) calc(var(--u) * .2); font-family: var(--title); }
+body[data-screen="practice"] #card { width: calc(var(--u) * 21); bottom: calc(min(1600px, 100vw - 20px) / 12 * .667 + 64px); }
+body[data-screen="practice"] #card i { display: none; }
+body[data-screen="practice"].casting #card:not(.out) { opacity: 0; }
 #cardName { font-weight: 400; font-size: calc(var(--u) * 2.1); line-height: 1.1; }
 #cardTime { font-size: calc(var(--u) * 1.6); color: var(--red); }
 
 /* ---------- 화면마다 감추거나 옮기는 것 ---------- */
-body[data-screen="home"] #tools :is([data-tool="home"], [data-tool="guide"], [data-tool="debug"]),
+body[data-screen="home"] #tools :is([data-tool="home"], [data-tool="guide"], [data-tool="dots"]),
 body:is([data-screen="count"], [data-screen="quiz"], [data-screen="result"]) #tools [data-tool="guide"] { display: none; }
 body:is([data-screen="home"], [data-screen="count"], [data-screen="quiz"], [data-screen="result"]) #guide { opacity: 0; transform: translate(-50%, 24px); pointer-events: none; }
-body[data-screen="quiz"] #coach { bottom: calc(var(--u) * 3); }
-body:is([data-screen="practice"], [data-screen="quiz"]) #toast { top: calc(var(--u) * 6.6); }
-body[data-screen="home"] #toast { left: 68vw; }
+body:not([data-screen="free"]) #charge { display: none; } /* 차오르는 정도는 위 안내판이 크게 보여 줌 */
+body:is([data-screen="practice"], [data-screen="quiz"]) #toast { top: calc(var(--u) * 12.6); }
+body[data-screen="home"] :is(#toast, #say, #soundAsk) { left: 68vw; }
+body[data-screen="home"] #say { top: calc(var(--u) * 4.6); }
+body[data-screen="home"] #say p { font-size: calc(var(--u) * 2.4); }
+#soundAsk { display: none; position: fixed; z-index: 8; bottom: calc(var(--u) * 1.6); transform: translateX(-50%); padding: calc(var(--u) * .7) calc(var(--u) * 2) calc(var(--u) * .6); font: 400 calc(var(--u) * 1.5)/1 var(--title); white-space: nowrap; pointer-events: none; }
+body[data-screen="home"].nosound #soundAsk { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
-  .page, #card, #card.in, #card.in.out { transition-duration: .01s; transition-delay: 0s; }
+  .page, #card, #card.in, #card.in.out, #splash { transition-duration: .01s; transition-delay: 0s; }
   #count b.pop { animation: none; }
 }

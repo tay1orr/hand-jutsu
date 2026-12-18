@@ -2,7 +2,7 @@
 //
 // 주소 뒤에 붙일 수 있는 것
 //   ?test       진짜 카메라 대신 그린 방 · 가상 손(시험 · 프레임 찍기용)
-//   ?debug      손 점 보기를 켠 채로 시작
+//   ?debug      손가락 펴진 정도 · 인 점수 · 인식 시간을 숫자로 봄(Shift+D)
 //   ?free       연습 시간 · 도전 없이 자유롭게(교실 앞 시연용)
 //   ?quality=low|medium|high   화질(기본 high)
 //   ?delegate=cpu|gpu   손 인식 장치를 정함(안 적으면 처음 켤 때 빠른 쪽을 골라 기억)
@@ -17,7 +17,6 @@ import { makeCoverMapper } from './handmath.js';
 import { HandTracker } from './tracker.js';
 import { Aura } from './aura.js';
 import { SignReader, fistAll } from './signs.js';
-import { Coach } from './coach.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
 import { DemoCam } from './democam.js';
 import { Records } from './records.js';
@@ -47,7 +46,6 @@ const vision = new Vision({ delegate: forced || remembered || 'GPU' });
 const outline = new Outline({ delegate: forced || 'GPU' });
 const reader = new SignReader();
 const quizReader = new SignReader({ hold: {} }); // 도전: 유지 시간을 모든 술식이 똑같이(0.8초)
-const coach = new Coach();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
 const demo = new DemoCam();
@@ -65,7 +63,8 @@ const S = {
   fx: null,
   env: null,
   since: 0,
-  launched: false, // 두 단계 술식에서 손을 떠났는지(모으는 그림 → 나가는 그림)
+  launched: false, // 날아가는 술식이 손을 떠났는지(모으는 그림 → 나가는 그림 · 더 할 동작 안내를 거둠)
+  launchAt: 0, // 떠난 때(발동 뒤 초)
   releaseAt: 0,
   fistT: 0,
   cooldown: 0,
@@ -76,7 +75,8 @@ const S = {
   source: null,
   camera: null, // 한 번 연 카메라(첫 화면에 다녀와도 다시 열지 않음)
   map: null,
-  debug: params.has('debug'),
+  dots: true, // 카메라에 비친 손 위의 점과 뼈
+  debug: params.has('debug'), // 살펴보기용 숫자
   sign: { id: null, progress: 0, scores: {} },
 };
 const mods = new Map(); // 술식 id → 이펙트 모듈
@@ -211,7 +211,9 @@ function makeEnv(tech, seed = 1) {
     media: () => effects.get(tech.id) || null,
     /** 손을 떠나는 순간 한 번 부른다 */
     launch: () => {
+      if (S.launched) return;
       S.launched = true;
+      S.launchAt = S.since;
     },
     ui: {
       layer: fxLayer,
@@ -414,7 +416,7 @@ function tick(dt) {
       if (H.length) {
         const cx = H.reduce((s, h) => s + h.palm.x, 0) / H.length;
         const cy = Math.min(...H.map((h) => h.palm.y - h.hsS * 1.7));
-        ui.showCharge(id, S.sign.progress, { x: cx, y: Math.max(70, cy) });
+        ui.showCharge(id, S.sign.progress, { x: cx, y: Math.max(stage.size.h * 0.26, cy) });
       }
       if (S.sign.progress >= 1) trigger(id);
     } else {
@@ -448,13 +450,17 @@ function tick(dt) {
     const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;
     stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
   }
-  const target = flow.screen === 'quiz' ? flow.signs : null;
-  ui.showCoach(coach.update(S.hands, dt, S.mode !== 'idle' || !!S.charge.id || !(target || (flow.playing && ui.guideOn)), target));
   ambient?.update(dt, { mode: S.mode, hands: S.hands, face: S.face, charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
-  flow.update(dt);
+  flow.update(dt, {
+    hands: S.hands, face: S.face, size: stage.size, mode: S.mode, tech: S.tech, since: S.since, launched: S.launched, launchAt: S.launchAt,
+    charging: S.charge.id, progress: S.sign.progress,
+  });
   stage.update(dt);
   stage.render(dt);
-  ui.drawDebug(S.debug, S.hands, S.sign, stage.size, debugLine());
+  ui.drawHands(S.hands, stage.size, {
+    dots: S.dots && S.source !== demo, nums: S.debug, marks: flow.marks, tint: S.charge.id ? accentOf(S.charge.id) : null, alpha: S.fx ? 0.35 : 1, // 기술이 펼쳐지는 동안은 흐리게
+  });
+  ui.showStats(S.debug ? { scores: S.sign.scores, extra: debugLine() } : null);
 }
 
 function debugLine() {
@@ -500,10 +506,36 @@ function setSource(src) {
   stage.setVideoSource(src.canvas || src);
 }
 
-/** 펼치던 것을 바로 걷음 */
+/** 펼치던 것을 바로 걷음(외치던 소리도) */
 function halt() {
   cancelCharge();
   if (S.fx) finish(true);
+  audio.lastVoice?.stop(0.3);
+}
+
+// ---------- 소리 켜기 ----------
+// 브라우저는 사람이 화면을 한 번 누르기 전에는 소리를 막는다(소리를 허용해 둔 컴퓨터에서는 열자마자 남).
+let voicesIn = null, wokeAt = -1e4;
+async function wakeSound() {
+  await audio.unlock();
+  document.body.classList.remove('nosound');
+  return (voicesIn ||= packed.then(() => loadVoices(audio)));
+}
+
+function onPress() {
+  if (audio.ready) return;
+  wokeAt = performance.now();
+  wakeSound().then(() => flow.screen === 'home' && !flow.opening && audio.shimmer({ gain: 0.22 }), () => {}); // 켜졌다는 짧은 소리
+}
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, onPress, true);
+
+/** 누르지 않아도 소리가 나는 컴퓨터인지 — 진짜 소리 길을 막힌 채 만들어 두면 시범 소리가 쌓였다가 한꺼번에 터지므로 따로 확인 */
+async function openSound() {
+  const probe = new AudioContext();
+  const free = await Promise.race([probe.resume().then(() => true), new Promise((r) => setTimeout(r, 1500, false))]);
+  probe.close();
+  if (free) await wakeSound();
+  else document.body.classList.toggle('nosound', !audio.ready);
 }
 
 const flow = new Flow({
@@ -540,6 +572,7 @@ async function boot() {
   clock.last = performance.now();
   flow.go('home');
   flow.loadCards();
+  openSound().catch((e) => console.warn('소리를 켜지 못함', e));
   if (!TEST) loadModels().catch((e) => console.warn('인식기를 미리 불러오지 못함', e));
 }
 
@@ -550,11 +583,10 @@ async function start(free = params.has('free')) {
   btn.textContent = '여는 중…';
   const say = (m) => (ui.el.startMsg.textContent = m), usual = ui.el.startMsg.textContent;
   try {
-    await audio.unlock().catch(() => {});
+    await wakeSound().catch(() => {});
     await booted;
     flow.opening = true;
     if (!S.camera) {
-      const n = await loadVoices(audio);
       if (TEST) S.camera = new TestCam();
       else {
         say('카메라를 여는 중');
@@ -570,7 +602,6 @@ async function start(free = params.has('free')) {
           localStorage.setItem(DELEGATE_KEY, JSON.stringify({ delegate: vision.delegate, at: Date.now(), ms: vision.picked }));
         } catch {}
       }
-      if (n.length) ui.toast(`외침 음성 ${n.length}개를 불러왔어요`);
     } else setSource(S.camera);
     flow.go(free ? 'free' : 'practice');
     say(usual);
@@ -634,11 +665,12 @@ const tools = {
     ui.showGuide(!ui.guideOn);
     ui.setToolState('guide', ui.guideOn);
   },
-  debug: () => {
-    S.debug = !S.debug;
-    ui.setToolState('debug', S.debug);
+  dots: () => {
+    S.dots = !S.dots;
+    ui.setToolState('dots', S.dots);
   },
   sound: () => {
+    if (performance.now() - wokeAt < 800) return; // 이 단추를 누른 것으로 소리가 막 켜졌으면 끄지 않음
     audio.setMuted(!audio.muted);
     ui.setToolState('sound', !audio.muted);
     ui.toast(audio.muted ? '소리 끔' : '소리 켬');
@@ -672,8 +704,9 @@ addEventListener('keydown', (e) => {
   if (TEST && k.toLowerCase() === 'r' && e.shiftKey) return S.source.setScene('release');
   if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
   if (byKey[k] && flow.playing) return trigger(byKey[k].id);
+  if (e.shiftKey && k.toLowerCase() === 'd') return void (S.debug = !S.debug);
   if (k === 'Escape' && flow.playing) return S.mode === 'casting' ? release() : cancelCharge();
-  const m = { h: 'home', g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
+  const m = { h: 'home', g: 'guide', d: 'dots', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
   if (m) tools[m]();
 });
 
@@ -706,7 +739,7 @@ window.__jutsu = {
   scene: (name, opts) => S.source?.setScene?.(name, opts),
   ambient: (id) => setAmbient(id),
   hands: (raw) => S.source?.setRaw?.(raw),
-  debug: (on) => ((S.debug = on), ui.setToolState('debug', on)),
+  debug: (on) => (S.debug = on),
   guide: (on) => ui.showGuide(on),
   voices: () => TECHNIQUES.filter((t) => audio.hasVoice(t.id)).map((t) => t.id),
   get stage() {
@@ -722,7 +755,7 @@ window.__jutsu = {
 };
 
 ui.setToolState('sound', true);
-ui.setToolState('debug', S.debug);
+ui.setToolState('dots', true);
 ui.setToolState('guide', true);
 requestAnimationFrame(loop);
 const packed = takePack().then(showVoiceState);

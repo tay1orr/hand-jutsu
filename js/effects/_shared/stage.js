@@ -139,6 +139,7 @@ export function scene(env,spec) {
     fire(){
       if(z.fly>=0)return;
       z.fly=0;
+      env.launch();
       spec.fire?.(z);
     },
     passed(at){return z.t>=at && z.t-z.dt<at;},

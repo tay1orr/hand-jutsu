@@ -313,7 +313,6 @@ export default function create(env) {
       s.stop = s.t+TAIL;
       chant = null;
       spec.end = s.stop-s.t;
-      env.launch();
       env.voice.play();
       s.audio.boom({pitch:.65,gain:.37,length:1.07});
       s.audio.whoosh(.87,{gain:.41,from:370,to:2750,pan:-.32});
