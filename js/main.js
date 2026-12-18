@@ -539,6 +539,7 @@ async function boot() {
   S.running = true;
   clock.last = performance.now();
   flow.go('home');
+  flow.loadCards();
   if (!TEST) loadModels().catch((e) => console.warn('인식기를 미리 불러오지 못함', e));
 }
 

@@ -4,7 +4,7 @@
 
 import { byId } from './techniques.js';
 import { accentOf } from './ui.js';
-import { Challenge, PRACTICE_SEC, LIMIT_SEC, secText } from './challenge.js';
+import { Challenge, LEVELS, PRACTICE_SEC, LIMIT_SEC, secText } from './challenge.js';
 import { placeOf, cleanName } from './records.js';
 
 const $ = (s) => document.querySelector(s);
@@ -22,7 +22,7 @@ function row(cls, ...cells) {
 
 export class Flow {
   constructor({ ui, audio, records, demo, engine }) {
-    Object.assign(this, { ui, audio, records, demo, engine, screen: 'home', t: 0, game: null, opening: false, justSaved: null, rest: 0, played: false });
+    Object.assign(this, { ui, audio, records, demo, engine, screen: 'home', t: 0, game: null, opening: false, justSaved: null, rest: 0, played: false, pics: new Map() });
     this.el = {
       start: $('#start'), startBtn: $('#startBtn'), board: $('#board'), practiceTime: $('#practiceTime'), tryBtn: $('#tryBtn'), hint: $('#hint'),
       count: $('#count b'), clock: $('#clock'), marks: $('#marks'), card: $('#card'), cardImg: $('#card img'), cardName: $('#cardName'), cardTime: $('#cardTime'), cardBar: $('#card i'),
@@ -39,6 +39,20 @@ export class Flow {
       this.el.nickMsg.textContent = '';
     });
     this.renderBoard();
+  }
+
+  /** 도전 카드의 큰 그림을 미리 불러 둔다(카드가 나온 뒤에 불러오면 그림보다 시계가 먼저 감) */
+  loadCards() {
+    for (const id of Object.values(LEVELS).flat()) {
+      const im = new Image();
+      im.alt = '';
+      im.onerror = () => {
+        im.onerror = null;
+        im.src = `img/signs/${id}.webp`; // 못 불러오면 안내 카드의 작은 그림으로
+      };
+      im.src = `img/hands/${id}.webp`;
+      this.pics.set(id, im);
+    }
   }
 
   /** 엔진이 읽을 손 모양: 'all' 모두 · 기술 id 그것 하나만 · null 읽지 않음 */
@@ -184,11 +198,13 @@ export class Flow {
     this.wait -= dt;
     if (this.wait > 0) return;
     if (g.done) return this.go('result');
+    const { el } = this, id = g.target, pic = this.pics.get(id);
+    if (!pic.complete) return; // 그림이 다 온 다음에 카드를 내고 시계를 시작
     g.show();
-    const { el } = this, id = g.target;
     el.marks.children[g.times.length].className = 'now';
     el.card.style.setProperty('--accent', accentOf(id));
-    el.cardImg.src = `img/hands/${id}.webp`;
+    el.cardImg.replaceWith(pic);
+    el.cardImg = pic;
     el.cardName.textContent = byId[id].name;
     el.cardTime.textContent = '';
     el.card.classList.remove('out');

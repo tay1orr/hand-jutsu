@@ -82,13 +82,20 @@ try {
   check((await screen()) === 'count', '도전하기를 여러 번 눌러도 한 번만 넘어감');
   await step(0.3);
   await shot('셋둘하나');
+  await p.waitFor('[...__jutsu.flow.pics.values()].every((x) => x.complete)', 20000);
   await until("__jutsu.flow.screen === 'quiz'", 4, '도전이 시작됨');
+  // 그림이 늦게 오면 카드도 시계도 기다리는지
+  await p.run('{ const f = __jutsu.flow; window.__pic = f.pics.get(f.game.target); f.pics.set(f.game.target, { complete: false }); }');
+  await step(1.5);
+  check(!(await p.run('__jutsu.flow.game.open')) && (await text('#clock')) === '0.00', '그림이 안 왔으면 시계가 안 감');
+  await p.run('{ const f = __jutsu.flow; f.pics.set(f.game.target, window.__pic); }');
 
   console.log('도전');
   const want = [];
   for (let k = 0; k < 5; k++) {
     if (!(await until('__jutsu.flow.game.open', 12, `${k + 1}번째 장이 나옴`))) break;
     const id = await p.run('__jutsu.flow.game.target');
+    check(await p.run(`(() => { const im = document.querySelector('#card img'); return im.complete && im.naturalWidth === 1320 && im.src.endsWith('/img/hands/${id}.webp'); })()`), `${id} 큰 그림이 카드에 있음`);
     if (k === 0) {
       await p.run("dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); document.querySelector('#guide .card').click()");
       check((await state()).mode !== 'casting', '도전에서는 키 · 안내 카드로 기술이 안 나감');
