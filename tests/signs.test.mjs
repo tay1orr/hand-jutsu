@@ -88,3 +88,19 @@ test('인을 유지하면 충전되고 끝까지 차면 1', () => {
   for (let i = 0; i < 30; i++) out = r.update([], null, 1 / 30);
   assert.ok(out.progress < 0.2);
 });
+
+test('도전: 나온 술식 하나만 보고, 유지 시간은 모든 술식이 똑같다', () => {
+  const quiz = () => new SignReader({ hold: {} });
+  const hold = (r, name, only, sec = 4) => {
+    const { feats, face } = featuresFor(name);
+    for (let i = 1; i <= sec * 30; i++) if (r.update(feats, face, 1 / 30, only).progress >= 1) return i / 30;
+    return null;
+  };
+  const took = Object.keys(EXPECT).map((scene) => hold(quiz(), scene, EXPECT[scene]));
+  assert.ok(took.every(Boolean), '안 잡히는 술식이 있음: ' + took);
+  assert.ok(Math.max(...took) - Math.min(...took) < 0.12, '술식마다 걸리는 시간이 다름: ' + took.map((x) => x.toFixed(2)));
+  for (const scene of Object.keys(EXPECT)) {
+    const other = EXPECT[scene] === 'void' ? 'purple' : 'void';
+    assert.equal(hold(quiz(), scene, other), null, `${scene} 손으로 ${other} 가 나감`);
+  }
+});

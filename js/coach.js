@@ -50,13 +50,14 @@ function line(parts, two, left) {
   return who + list.join(', ') + josa + ' ' + act;
 }
 
-/** 가장 가까운 술식 하나와 할 말. 이미 맞거나 너무 멀면 null */
-export function advise(hands) {
+/** 가장 가까운 술식 하나와 할 말. 이미 맞거나 너무 멀면 null · only 를 주면 그 술식에 대해서만 */
+export function advise(hands, only = null) {
   const H = hands.filter((h) => (h.score ?? 1) > 0.5 && !h.covered);
   if (!H.length || H.every((h) => h.fist > 0.7) || H.every((h) => (h.raw[9].y - h.raw[0].y) / h.hsS > 0.5)) return null; // 주먹 · 늘어뜨린 손(손목이 위)은 쉬는 손
   const two = H.length >= 2, hs = H.reduce((s, h) => s + h.hsS, 0) / H.length;
   let best = null;
   for (const [id, f] of Object.entries(two ? TWO : ONE)) {
+    if (only && id !== only) continue;
     const parts = two ? f(H[0], H[1], hs) : f(H[0]);
     const bad = parts.filter(([v]) => v < 0.5).length, part = bad / parts.length;
     if (!bad) return null; // 다 맞음 — 판정이 맡음
@@ -71,8 +72,8 @@ export class Coach {
   constructor({ wait = 0.9, stay = 0.6 } = {}) {
     Object.assign(this, { wait, stay, key: null, t: 0, off: 0, shown: null, at: null });
   }
-  update(hands, dt, quiet) {
-    const now = quiet ? null : advise(hands);
+  update(hands, dt, quiet, only = null) {
+    const now = quiet ? null : advise(hands, only);
     const c = hands.length ? { x: hands[0].palm.x, y: hands[0].palm.y, s: hands[0].hsS } : null;
     const speed = c && this.at ? Math.hypot(c.x - this.at.x, c.y - this.at.y) / c.s / Math.max(dt, 0.004) : 0;
     this.at = c;

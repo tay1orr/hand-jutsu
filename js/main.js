@@ -3,6 +3,7 @@
 // 주소 뒤에 붙일 수 있는 것
 //   ?test       진짜 카메라 대신 그린 방 · 가상 손(시험 · 프레임 찍기용)
 //   ?debug      손 점 보기를 켠 채로 시작
+//   ?free       연습 시간 · 도전 없이 자유롭게(교실 앞 시연용)
 //   ?quality=low|medium|high   화질(기본 high)
 //   ?delegate=cpu|gpu   손 인식 장치를 정함(안 적으면 처음 켤 때 빠른 쪽을 골라 기억)
 
@@ -18,6 +19,9 @@ import { Aura } from './aura.js';
 import { SignReader, fistAll } from './signs.js';
 import { Coach } from './coach.js';
 import { TECHNIQUES, byId, byKey } from './techniques.js';
+import { DemoCam } from './democam.js';
+import { Records } from './records.js';
+import { Flow } from './flow.js';
 import { UI, accentOf, setAccent } from './ui.js';
 import { pickVoiceFiles, saveVoiceFiles, loadVoices, storedVoiceIds, savePictureFiles, loadPictures, saveEffectFiles, loadEffects, unpack } from './voices.js';
 
@@ -42,9 +46,12 @@ const remembered = (() => {
 const vision = new Vision({ delegate: forced || remembered || 'GPU' });
 const outline = new Outline({ delegate: forced || 'GPU' });
 const reader = new SignReader();
+const quizReader = new SignReader({ hold: {} }); // 도전: 유지 시간을 모든 술식이 똑같이(0.8초)
 const coach = new Coach();
 const tracker = new HandTracker();
 const aura = new Aura(stage);
+const demo = new DemoCam();
+const records = new Records();
 let effects = new Map(); // 선생님이 넣은 이펙트 영상(술식 id → { charge, main })
 let ambient = null; // 첫 화면의 빛(js/ambient 의 시안 하나)
 const DOMAIN_SEC = 3.9; // 영역: 펼쳐지는 0.9초 + 3초 있다가 저절로 풀림
@@ -67,6 +74,7 @@ const S = {
   hands: [],
   face: null,
   source: null,
+  camera: null, // 한 번 연 카메라(첫 화면에 다녀와도 다시 열지 않음)
   map: null,
   debug: params.has('debug'),
   sign: { id: null, progress: 0, scores: {} },
@@ -100,6 +108,21 @@ async function preloadEffects(onStep) {
     }),
   );
   onStep?.('술식 준비 끝');
+}
+
+/** 술식마다 한 번 펼쳤다 바로 걷으며 그래픽 프로그램을 미리 만들어 둔다(화면에는 안 보임) */
+async function warmEffects() {
+  for (const t of TECHNIQUES) {
+    const env = makeEnv(t), fx = safe(() => mods.get(t.id).default(env), 'create');
+    if (fx !== 'error') {
+      safe(() => fx.start?.(frameInfo(0)), 'start');
+      stage.warm();
+      safe(() => fx.dispose?.(), 'dispose');
+    }
+    cleanupEnv(env);
+  }
+  stage.resetAll(0.01);
+  for (let i = 0; i < 200 && !stage.warmed; i++) await new Promise((r) => setTimeout(r, 40));
 }
 
 // 씨앗이 있는 난수(같은 씨앗이면 같은 연출 — 프레임 찍기에서 같게)
@@ -311,6 +334,7 @@ function trigger(id) {
   ui.hideCharge();
   ui.setActive(id);
   if (fx.voice !== 'manual') playVoice(tech);
+  flow.cast(id);
   if (safe(() => fx.start?.(frameInfo(0)), 'start') === 'error') finish(true);
 }
 
@@ -344,7 +368,7 @@ function tick(dt) {
   const src = S.source;
   if (src) {
     let det;
-    if (TEST) {
+    if (src.detect) {
       src.update(dt);
       det = src.detect();
     } else {
@@ -370,9 +394,11 @@ function tick(dt) {
       if (S.cooldown <= 0) {
         S.mode = 'idle';
         reader.progress = 0; // 쉬는 동안 쌓인 충전은 버림
+        quizReader.reset();
       }
     }
-    S.sign = reader.update(S.hands, S.face, dt);
+    const want = flow.signs;
+    S.sign = want === 'all' ? reader.update(S.hands, S.face, dt) : want ? quizReader.update(S.hands, S.face, dt, want) : { id: null, progress: 0, scores: {} };
     // 방금 끝난 술식의 인을 계속 들고 있으면 다시 발동하지 않는다(한 번 내렸다가 다시 맺어야 함)
     // (바로 읽은 점수와 부드럽게 한 점수가 둘 다 낮아져야 풀림 · 풀릴 때 남은 충전은 버림)
     if (S.blockId && Math.max(S.sign.raw?.[S.blockId] || 0, S.sign.scores?.[S.blockId] || 0) < 0.3) {
@@ -413,14 +439,19 @@ function tick(dt) {
 
   // 3) 그리기
   const on = S.mode === 'casting';
-  aura.update(dt, { id: on ? S.tech.id : S.charge.id, charge: S.sign.progress, casting: on, launched: on && S.launched, face: S.face?.mouth });
+  const who = on ? S.tech.id : S.charge.id;
+  aura.update(dt, { id: S.source === demo && !aura.pics.has(who) ? null : who, // 시범 손의 커다란 분신은 어색해서, 넣어 둔 그림이 있을 때만
+    charge: S.sign.progress, casting: on, launched: on && S.launched, face: S.face?.mouth });
   // 손이 나오면 방을 살짝 어둡게(빛 입자가 살아나게) — 술식이 펼쳐지면 이펙트가 맡음
-  if (S.mode === 'idle') {
+  if (S.source === demo) stage.personValues.brightness = demo.light;
+  else if (S.mode === 'idle') {
     const to = S.hands.length ? 0.5 - 0.16 * (S.charge.id ? S.sign.progress : 0) : 0.64;
     stage.personValues.brightness += (to - stage.personValues.brightness) * (1 - Math.exp(-dt * 4));
   }
-  ui.showCoach(coach.update(S.hands, dt, S.mode !== 'idle' || !!S.charge.id || !ui.guideOn));
+  const target = flow.screen === 'quiz' ? flow.signs : null;
+  ui.showCoach(coach.update(S.hands, dt, S.mode !== 'idle' || !!S.charge.id || !(target || (flow.playing && ui.guideOn)), target));
   ambient?.update(dt, { mode: S.mode, hands: S.hands, face: S.face, charge: S.charge.id ? S.sign.progress : 0, color: S.charge.id ? accentOf(S.charge.id) : null });
+  flow.update(dt);
   stage.update(dt);
   stage.render(dt);
   ui.drawDebug(S.debug, S.hands, S.sign, stage.size, debugLine());
@@ -428,7 +459,7 @@ function tick(dt) {
 
 function debugLine() {
   const ms = vision.ms;
-  return TEST ? '시험 화면' : `손 ${ms.hands.toFixed(1)}ms(${vision.on.hands || '-'}), 윤곽 ${outline.ms.toFixed(0)}ms(${outline.on}), 얼굴 ${ms.face.toFixed(1)}ms, 왕복 ${ms.round.toFixed(0)}ms, 해상도 ${Math.round((stage.scale || 1) * 100)}%`;
+  return S.source?.detect ? '시험 화면' : `손 ${ms.hands.toFixed(1)}ms(${vision.on.hands || '-'}), 윤곽 ${outline.ms.toFixed(0)}ms(${outline.on}), 얼굴 ${ms.face.toFixed(1)}ms, 왕복 ${ms.round.toFixed(0)}ms, 해상도 ${Math.round((stage.scale || 1) * 100)}%`;
 }
 
 function loop(now) {
@@ -448,6 +479,8 @@ async function takePack() {
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const files = await unpack(b64);
+    const link = files.find((f) => f.name === '점수시트.json');
+    if (link) records.setLink(JSON.parse(await link.text()));
     await saveVoiceFiles(files);
     await savePictureFiles(files);
     await saveEffectFiles(files);
@@ -456,49 +489,98 @@ async function takePack() {
   }
 }
 
-async function start() {
+/** 비추는 것을 바꿔 끼운다: 첫 화면은 시범 손, 나머지는 카메라 */
+function setSource(src) {
+  if (S.source === src) return;
+  halt();
+  S.source = src;
+  Object.assign(S, { hands: [], face: null, map: null, blockId: null });
+  for (const x of [tracker, reader, quizReader]) x.reset();
+  stage.setSync(false);
+  stage.setVideoSource(src.canvas || src);
+}
+
+/** 펼치던 것을 바로 걷음 */
+function halt() {
+  cancelCharge();
+  if (S.fx) finish(true);
+}
+
+const flow = new Flow({
+  ui, audio, records, demo,
+  engine: {
+    idle: () => S.mode === 'idle',
+    trigger: (id) => trigger(id),
+    halt,
+    source: (name) => name === 'demo' && demo.points && setSource(demo),
+    layout() {
+      stage.resize();
+      if (demo.points) demo.fit(stage.size);
+    },
+  },
+});
+
+let models = null; // 손 · 사람 인식기(첫 화면이 도는 동안 미리 불러 두어 시작하기가 빠르게)
+const loadModels = (say) =>
+  (models ||= Promise.all([vision.load(say), outline.load()]).catch((e) => {
+    models = null; // 못 불러왔으면 시작할 때 다시
+    throw e;
+  }));
+
+/** 첫 화면을 여는 준비: 이펙트 · 넣어 둔 그림 · 시범 손 */
+async function boot() {
+  await packed;
+  records.sync().then((ok) => ok && flow.renderBoard());
+  await loadPictures(aura);
+  await readyEffects();
+  await Promise.all([preloadEffects(), demo.load()]);
+  await setAmbient(params.get('light') || 'sparks');
+  await warmEffects();
+  S.running = true;
+  clock.last = performance.now();
+  flow.go('home');
+  if (!TEST) loadModels().catch((e) => console.warn('인식기를 미리 불러오지 못함', e));
+}
+
+async function start(free = params.has('free')) {
   const btn = ui.el.startBtn;
-  if (btn.disabled) return;
+  if (btn.disabled || flow.screen !== 'home') return;
   btn.disabled = true;
   btn.textContent = '여는 중…';
-  const say = (m) => (ui.el.startMsg.textContent = m);
+  const say = (m) => (ui.el.startMsg.textContent = m), usual = ui.el.startMsg.textContent;
   try {
     await audio.unlock().catch(() => {});
-    await packed;
-    const n = await loadVoices(audio);
-    if (TEST) {
-      S.source = new TestCam();
-      stage.setVideoSource(S.source.canvas);
-      stage.videoSize = { w: 1280, h: 720 };
-      stage.updateCover();
-    } else {
-      say('카메라를 여는 중');
-      const video = await openCamera();
-      S.source = video;
-      stage.setVideoSource(video);
-      await Promise.all([vision.load(say), outline.load()]);
-    }
-    await loadPictures(aura);
-    await readyEffects();
-    say('술식을 준비하는 중');
-    await preloadEffects(say);
-    await setAmbient(params.get('light') || 'sparks');
-    S.running = true; // 시작 화면 뒤에서 먼저 그리기 시작(빠른 쪽을 고를 때 실제와 같은 부담으로)
-    clock.last = performance.now();
-    if (!TEST && !forced && !remembered) {
-      await vision.pickFaster(say);
-      try {
-        localStorage.setItem(DELEGATE_KEY, JSON.stringify({ delegate: vision.delegate, at: Date.now(), ms: vision.picked }));
-      } catch {}
-    }
-    ui.el.start.classList.add('gone');
-    if (n.length) ui.toast(`외침 음성 ${n.length}개를 불러왔어요`);
+    await booted;
+    flow.opening = true;
+    if (!S.camera) {
+      const n = await loadVoices(audio);
+      if (TEST) S.camera = new TestCam();
+      else {
+        say('카메라를 여는 중');
+        const video = await openCamera();
+        say('손 인식기를 준비하는 중');
+        await loadModels(say);
+        S.camera = video;
+      }
+      setSource(S.camera);
+      if (!TEST && !forced && !remembered) {
+        await vision.pickFaster(say); // 시작 화면 뒤에서 그리는 중에 재야 실제와 같은 부담으로 고름
+        try {
+          localStorage.setItem(DELEGATE_KEY, JSON.stringify({ delegate: vision.delegate, at: Date.now(), ms: vision.picked }));
+        } catch {}
+      }
+      if (n.length) ui.toast(`외침 음성 ${n.length}개를 불러왔어요`);
+    } else setSource(S.camera);
+    flow.go(free ? 'free' : 'practice');
+    say(usual);
   } catch (e) {
     console.error(e);
     const denied = /NotAllowed|Permission/i.test(e?.name || '') || /denied/i.test(e?.message || '');
     say(denied ? '카메라를 쓸 수 없어요. 주소창 왼쪽의 자물쇠를 눌러 카메라를 허용한 뒤 다시 눌러 주세요.' : '여는 중 문제가 생겼어요: ' + (e?.message || e));
+  } finally {
+    flow.opening = false;
     btn.disabled = false;
-    btn.textContent = '다시 시작';
+    btn.textContent = '시작하기';
   }
 }
 
@@ -536,7 +618,7 @@ async function choosePictures(btn) {
 
 async function showVoiceState() {
   const ids = await storedVoiceIds();
-  ui.el.voiceState.textContent = ids.length ? `외침 음성 ${ids.length}개가 이 브라우저에 들어 있어요` : '외침 음성이 아직 없어요(효과음만 나요)';
+  ui.el.voiceState.textContent = ids.length ? `외침 음성 ${ids.length}개가 들어 있어요.` : '외침 음성이 없어 효과음만 나요.';
 }
 
 // ---------- 단추 · 키 ----------
@@ -546,6 +628,7 @@ function toggleFullscreen() {
 }
 
 const tools = {
+  home: () => flow.go('home'),
   guide: () => {
     ui.showGuide(!ui.guideOn);
     ui.setToolState('guide', ui.guideOn);
@@ -569,31 +652,27 @@ const tools = {
   full: () => toggleFullscreen(),
 };
 
-ui.el.startBtn.addEventListener('click', start);
-ui.el.voiceBtn.addEventListener('click', (e) => chooseVoices(e.currentTarget));
+ui.el.startBtn.addEventListener('click', () => start());
 ui.el.tools.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tool]');
   if (b) tools[b.dataset.tool]?.(b);
 });
 ui.el.guide.addEventListener('click', (e) => {
   const card = e.target.closest('.card');
-  if (card && S.running && S.mode !== 'releasing') trigger(card.dataset.id);
+  if (card && flow.playing && S.mode !== 'releasing') trigger(card.dataset.id);
 });
 
 const TEST_KEYS = { '!': 'void', '@': 'shrine', '#': 'garden', $: 'perfection', '%': 'love', '^': 'purple', '&': 'fuga', '*': 'rasengan', '(': 'chidori', ')': 'clone', _: 'fireball', '+': 'swell' };
 addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input')) return; // 별명을 적는 중
   const k = e.key;
-  if (!S.running) {
-    if (k === 'Enter') start();
-    return;
-  }
+  if (k === 'Enter' && !e.target.closest?.('button')) return flow.screen === 'home' ? start() : flow.toChallenge();
   if (TEST && TEST_KEYS[k]) return S.source.setScene(TEST_KEYS[k]);
   if (TEST && k.toLowerCase() === 'r' && e.shiftKey) return S.source.setScene('release');
   if (TEST && k.toLowerCase() === 'n' && e.shiftKey) return S.source.setScene(null);
-  if (byKey[k]) return trigger(byKey[k].id);
-  if (k === 'Escape') return S.mode === 'casting' ? release() : cancelCharge();
-  const m = { g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
+  if (byKey[k] && flow.playing) return trigger(byKey[k].id);
+  if (k === 'Escape' && flow.playing) return S.mode === 'casting' ? release() : cancelCharge();
+  const m = { h: 'home', g: 'guide', d: 'debug', m: 'sound', q: 'quality', v: 'voice', p: 'picture', f: 'full' }[k.toLowerCase()];
   if (m) tools[m]();
 });
 
@@ -608,7 +687,11 @@ addEventListener('mousemove', () => {
 // ---------- 시험 손잡이(프레임 찍기 · 이펙트 만들기) ----------
 window.__jutsu = {
   techniques: TECHNIQUES.map((t) => t.id),
-  start,
+  start: () => start(true),
+  play: () => start(false),
+  get flow() {
+    return flow;
+  },
   trigger: (id) => trigger(id),
   release: () => release(),
   finish: () => finish(true),
@@ -633,13 +716,16 @@ window.__jutsu = {
   },
   vision: () => ({ on: { ...vision.on, seg: outline.on }, picked: vision.picked, ms: { ...vision.ms, seg: outline.ms }, hands: vision.result.hands.length, face: vision.result.face }),
   get running() {
-    return S.running;
+    return S.running && flow.screen !== 'home';
   },
 };
 
 ui.setToolState('sound', true);
 ui.setToolState('debug', S.debug);
 ui.setToolState('guide', true);
-const packed = takePack().then(showVoiceState);
 requestAnimationFrame(loop);
-if (TEST && params.has('autostart')) start();
+const packed = takePack().then(showVoiceState);
+const booted = boot();
+booted.catch((e) => console.error('첫 화면 준비를 끝내지 못함', e));
+addEventListener('resize', () => flow.screen === 'home' && demo.points && demo.fit(stage.size));
+if (TEST && params.has('autostart')) start(true);

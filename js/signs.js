@@ -190,9 +190,13 @@ export class SignReader {
     this.current = null;
     this.progress = 0;
   }
-  /** @returns {{id:string|null, progress:number, scores:object, raw:object}} */
-  update(hands, face, dt) {
+  /**
+   * @param {string|null} only 이 술식 하나만 본다(도전 — 비슷한 다른 인으로 새지 않게)
+   * @returns {{id:string|null, progress:number, scores:object, raw:object}}
+   */
+  update(hands, face, dt, only = null) {
     const raw = scoreSigns(hands, face, this.current);
+    if (only) for (const id of Object.keys(raw)) if (id !== only) raw[id] = 0;
     const k = Math.min(1, dt * this.rate);
     for (const [id, v] of Object.entries(raw)) this.smoothed[id] = (this.smoothed[id] || 0) + (v - (this.smoothed[id] || 0)) * k;
     let best = null, bestV = 0;

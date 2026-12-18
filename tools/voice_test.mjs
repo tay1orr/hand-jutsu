@@ -15,7 +15,7 @@ try {
   await p.waitFor('window.__jutsu');
   await p.send('Page.setInterceptFileChooserDialog', { enabled: true });
   const chosen = new Promise((res) => p.on('Page.fileChooserOpened', res));
-  const r = await p.run(`(() => { const b = document.querySelector('#voiceBtn').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  const r = await p.run(`(() => { const b = document.querySelector('#tools [data-tool=voice]').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'left', clickCount: 1 });
   const ev = await Promise.race([chosen, new Promise((_, no) => setTimeout(() => no(new Error('파일 고르는 창이 안 열림')), 8000))]);
   // 폴더 고르기 입력(webkitdirectory)에는 폴더 경로를 준다(실제로 폴더를 고른 것과 같음)

@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>손끝 술식</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="vendor/fonts/BlackHanSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/flow.css">
   <script type="importmap">
   {
     "imports": {
@@ -16,7 +18,7 @@
   }
   </script>
 </head>
-<body>
+<body data-screen="home">
   <canvas id="stage"></canvas>
   <div id="fxLayer"></div>
   <canvas id="debug"></canvas>
@@ -32,9 +34,11 @@
 
   <div id="subtitle"><b id="subMain"></b><span id="subSub"></span></div>
   <div id="coach" aria-live="polite"></div>
+  <p id="hint">아래 손 모양을 따라 하면 기술이 나가요</p>
   <div id="toast" role="status"></div>
 
   <nav id="tools" aria-label="도구">
+    <button type="button" data-tool="home" title="처음 화면으로 (H)">처음으로</button>
     <button type="button" data-tool="guide" title="안내 카드 보이기, 숨기기 (G)" aria-pressed="true">안내</button>
     <button type="button" data-tool="debug" title="손 점 보기 (D)" aria-pressed="false">손 점</button>
     <button type="button" data-tool="voice" title="외침 음성 폴더 고르기 (V)">음성</button>
@@ -46,21 +50,54 @@
 
   <div id="guide" data-mode="strip"></div>
 
-  <section id="start">
-    <div class="panel">
-      <h1>손끝 술식</h1>
-      <p class="lead">손 모양(인)을 맺으면 술식이 펼쳐져요.</p>
-      <button type="button" id="startBtn" class="primary">시작하기</button>
-      <p id="startMsg" class="msg"></p>
-      <div class="voice">
-        <button type="button" id="voiceBtn">외침 음성 폴더 고르기</button>
-        <span id="voiceState"></span>
+  <!-- 연습 -->
+  <div id="practice">
+    <p>연습 <b id="practiceTime">1:30</b></p>
+    <button type="button" id="tryBtn">도전하기</button>
+  </div>
+
+  <!-- 도전 -->
+  <div id="count" aria-live="assertive"><p>나오는 손 모양 5개를 빨리 따라 해요</p><b>3</b></div>
+  <div id="quiz"><ol id="marks"></ol><p><b id="clock">0.00</b>초</p></div>
+  <figure id="card">
+    <div class="pic"><img alt=""><i></i></div>
+    <figcaption><b id="cardName"></b><span id="cardTime"></span></figcaption>
+  </figure>
+
+  <!-- 첫 화면 -->
+  <section id="start" class="page">
+    <div class="sheet">
+      <h1 class="seal">손끝<br>술식</h1>
+      <p class="say">카메라 앞에서<br>손 모양을 따라 하면<br>기술이 나가요</p>
+      <div class="go">
+        <button type="button" id="startBtn" class="main">시작하기</button>
+        <p id="startMsg">1분 30초 연습하고 도전해요</p>
       </div>
-      <ul class="notes">
-        <li>카메라 영상은 이 컴퓨터 안에서만 처리돼요.</li>
-        <li>인이 잘 안 잡히면 숫자 키 1~9, 0, -로 바로 펼칠 수 있어요.</li>
-        <li>영역은 주먹을 쥐면 풀려요.</li>
-      </ul>
+      <div class="rank">
+        <h2>빠른 손 순위</h2>
+        <p>기술 5개를 맺은 시간</p>
+        <ol id="board"></ol>
+      </div>
+      <p class="foot">카메라 영상은 이 컴퓨터 안에서만 처리돼요.<br><span id="voiceState"></span></p>
+    </div>
+  </section>
+
+  <!-- 결과 -->
+  <section id="result" class="page gone" inert>
+    <div class="sheet">
+      <p class="lead">기술 5개를 맺은 시간</p>
+      <p class="time"><b id="resTime">0.00</b>초</p>
+      <p id="resPlace" class="place"></p>
+      <ol id="resList"></ol>
+      <form id="saveForm" autocomplete="off">
+        <label for="nick">순위에 올릴 별명</label>
+        <div class="row">
+          <input id="nick" maxlength="10" spellcheck="false" placeholder="열 글자까지">
+          <button type="submit" class="main">순위에 올리기</button>
+        </div>
+        <p id="nickMsg" class="msg" role="alert"></p>
+      </form>
+      <button type="button" id="skipBtn" class="plain">올리지 않고 처음으로</button>
     </div>
   </section>
 

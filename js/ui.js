@@ -21,7 +21,7 @@ export const setAccent = (id, color) => {
 export class UI {
   constructor() {
     this.el = {
-      start: $('#start'), startBtn: $('#startBtn'), startMsg: $('#startMsg'), voiceBtn: $('#voiceBtn'), voiceState: $('#voiceState'),
+      start: $('#start'), startBtn: $('#startBtn'), startMsg: $('#startMsg'), voiceState: $('#voiceState'),
       tools: $('#tools'), guide: $('#guide'), charge: $('#charge'), chargeRing: $('#chargeRing'), chargeName: $('#chargeName'), chargeHint: $('#chargeHint'),
       subtitle: $('#subtitle'), subMain: $('#subMain'), subSub: $('#subSub'), toast: $('#toast'), coach: $('#coach'), debug: $('#debug'), stats: $('#stats'),
     };
@@ -67,7 +67,7 @@ export class UI {
     el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     this.el.chargeRing.style.strokeDashoffset = String(100 - progress * 100);
     if (this.el.chargeName.textContent !== t.name) this.el.chargeName.textContent = t.name;
-    this.el.chargeHint.textContent = progress < 1 ? '인을 맺는 중' : '발동';
+    this.el.chargeHint.textContent = progress < 1 ? '그대로 유지해요' : '발동';
   }
 
   /** 손가락 도움말 한 줄(안내 카드 바로 위) · 그 술식의 카드도 밝힘 */

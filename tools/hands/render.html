@@ -20,8 +20,11 @@ const ready = (async () => { hands.right = await loadHand('right'); hands.left =
 const D = Math.PI / 180;
 const turnOf = (h) => h.q || new THREE.Quaternion().setFromEuler(new THREE.Euler((h.tilt || 0) * D, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rot[0] * D, h.rot[1] * D, h.rot[2] * D, 'ZYX')));
 
-window.drawSign = async (id, { dots = true, spec: given = null, camera = null } = {}) => {
+// big: 첫 화면 · 도전 카드에 크게 쓸 그림(660×440 의 몇 배로 뽑을지)
+window.drawSign = async (id, { dots = true, spec: given = null, camera = null, big = 0 } = {}) => {
   await ready;
+  const S = big || 1;
+  renderer.setPixelRatio(S); renderer.setSize(W, H); out.width = W * S; out.height = H * S;
   const spec = given || SIGNS[id]; // given: 자세를 맞춰 볼 때 바로 넘기는 장면
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#5b4a44', 1.15));
@@ -118,12 +121,13 @@ window.drawSign = async (id, { dots = true, spec: given = null, camera = null } 
     ball.position.set(bx, by, bz); scene.add(ball);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(br, 0.018, 10, 80), new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.9 })); ring.position.copy(ball.position); scene.add(ring);
   }
+  window.lastView = [cx, cy, hw, hh].map((v) => +v.toFixed(4)); // 그림이 담은 자리(관절 좌표 ↔ 그림 자리)
   renderer.render(scene, cam);
   const c = out.getContext('2d');
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
-  c.setTransform(-1, 0, 0, 1, W, 0); // 거울 화면과 같게 좌우를 뒤집음
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W * S, H * S);
+  c.setTransform(-S, 0, 0, S, W * S, 0); // 거울 화면과 같게 좌우를 뒤집음
   if (spec.face) drawFace(c, (x, y) => { const q = new THREE.Vector3(x, y, 0).project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H]; });
-  c.drawImage(renderer.domElement, 0, 0);
+  c.drawImage(renderer.domElement, 0, 0, W, H);
   if (dots) {
     const to = (p) => { const q = p.clone().project(cam); return [(q.x * 0.5 + 0.5) * W, (-q.y * 0.5 + 0.5) * H]; };
     for (const list of pts) {
@@ -141,6 +145,7 @@ window.drawSign = async (id, { dots = true, spec: given = null, camera = null } 
     }
   }
   for (const g of groups) scene.remove(g);
+  if (big) return out.toDataURL('image/webp', 0.88);
   // 카드에 넣을 크기로 줄여 webp(투명) — 화면에서는 약 120px 너비로 보이니 네 배쯤이면 또렷함
   const small = document.createElement('canvas'); small.width = 480; small.height = 320;
   const s = small.getContext('2d'); s.imageSmoothingQuality = 'high'; s.drawImage(out, 0, 0, 480, 320);

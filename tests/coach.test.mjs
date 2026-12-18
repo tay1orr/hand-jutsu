@@ -34,3 +34,11 @@ test('멈춘 채 이어질 때만 보이고, 맺기 시작하면 바로 사라�
   assert.equal(c.update(h, 0.1, false).id, 'void');
   assert.equal(c.update(h, 0.1, true), null);
 });
+test('도전에서는 나온 술식에 대해서만 말함', () => {
+  const v = see('idleVee');
+  assert.equal(advise(v, 'void').id, 'void');
+  assert.equal(advise(v, 'shrine'), null);
+  const sh = see('shrine');
+  sh[1].ext.pinky = 0;
+  assert.equal(advise(sh, 'clone')?.id ?? 'clone', 'clone');
+});

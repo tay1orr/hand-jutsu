@@ -337,6 +337,8 @@ export class Stage {
     this.videoTex?.dispose();
     this.videoTex = tex;
     this.videoEl = el;
+    this.camVersion = -1;
+    this.personMat.uniforms.uHasMask.value = 0;
     const w = el.videoWidth || el.width || 1280;
     const h = el.videoHeight || el.height || 720;
     this.videoSize = { w, h };
@@ -471,6 +473,23 @@ export class Stage {
     this.extraPasses = this.extraPasses.filter((p) => p !== pass);
   }
 
+  /**
+   * 지금 올라와 있는 물체의 그래픽 프로그램을 만들기 시작하고 계속 들고 있는다.
+   * (three 는 재료를 버리면 프로그램도 버려서, 술식이 터지는 순간마다 새로 만드느라 0.2~1초씩 멈췄음)
+   */
+  warm() {
+    const R = this.renderer;
+    R.setRenderTarget(this.composer.inputBuffer); // 실제로 그리는 곳과 같은 꼴이어야 같은 프로그램이 됨
+    for (const [scene, cam] of [[this.back, this.persp], [this.front, this.persp], [this.top, this.ortho]]) R.compile(scene, cam);
+    R.setRenderTarget(null);
+    for (const p of R.info.programs) if (!p.kept) (p.kept = true), p.usedTimes++;
+  }
+
+  /** 만들기 시작한 프로그램이 다 됐는지 */
+  get warmed() {
+    return this.renderer.info.programs.every((p) => p.isReady());
+  }
+
   // ---------- 매 프레임 ----------
 
   update(dt) {
@@ -541,7 +560,10 @@ export class Stage {
     u.uRimAmt.value = V.rim;
     u.uMaskLo.value = V.maskLo;
     u.uMaskHi.value = V.maskHi;
-    if (this.videoTex && !(this.videoEl instanceof HTMLVideoElement)) this.videoTex.needsUpdate = true;
+    if (this.videoTex && !(this.videoEl instanceof HTMLVideoElement) && this.videoEl.dirty !== false) {
+      this.videoTex.needsUpdate = true;
+      if (this.videoEl.dirty) this.videoEl.dirty = false; // 시범 손은 바뀐 때만 올린다(장면마다 올리면 느림)
+    }
   }
 
   render(dt) {

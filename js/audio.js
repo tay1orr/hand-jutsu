@@ -56,7 +56,7 @@ export class AudioEngine {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.gain.value = this.muted || this.quiet ? 0 : 0.9;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 8;
@@ -87,7 +87,13 @@ export class AudioEngine {
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    if (this.master) this.master.gain.setTargetAtTime(m || this.quiet ? 0 : 0.9, this.ctx.currentTime, 0.05);
+  }
+
+  /** 첫 화면 시범이 도는 동안은 소리를 내지 않는다(소리 끄기 단추와 따로) */
+  setQuiet(q) {
+    this.quiet = q;
+    this.setMuted(this.muted);
   }
 
   // 효과음 하나가 나갈 길: 바로(sfx) + 울림(reverb) 일부
