@@ -5,14 +5,13 @@
 
 import { byId } from './techniques.js';
 import { accentOf } from './ui.js';
-import { Challenge, LEVELS, PICKS, PRACTICE_SEC, LIMIT_SEC, secText } from './challenge.js';
+import { Challenge, LEVELS, PRACTICE_SEC, LIMIT_SEC, secText } from './challenge.js';
 import { placeOf, cleanName } from './records.js';
 import { advise, nextStep, stillWrong, Steady } from './coach.js';
 
 const $ = (s) => document.querySelector(s);
 const TOP = 5; // 첫 화면에 보이는 순위
 const COUNT_LEAD = 1.4, COUNT_STEP = 0.9; // 도전 앞: 무엇을 할지 읽는 시간 · 3 2 1 한 숫자
-const PICK_SEC = 18; // 연습에서 권한 손 모양을 이만큼 못 맺으면 다른 것을 권함
 const LEAVE_SEC = 45; // 결과 화면에서 아무것도 안 누르면 첫 화면으로
 const REFRESH_SEC = 60; // 첫 화면에서 점수 시트를 다시 읽는 사이
 const SMALL_HAND = 0.06; // 손이 화면 높이의 이만큼보다 작으면 더 가까이 오라고 함
@@ -27,7 +26,7 @@ function row(cls, ...cells) {
 export class Flow {
   constructor({ ui, audio, records, demo, engine }) {
     Object.assign(this, { ui, audio, records, demo, engine, screen: 'home', t: 0, game: null, opening: false, justSaved: null, rest: 0, played: false, pics: new Map() });
-    Object.assign(this, { steady: new Steady(), marks: [], pick: null, pickT: 0, passed: null, tried: new Set(), splashT: 0 });
+    Object.assign(this, { steady: new Steady(), marks: [], tried: new Set(), splashT: 0 });
     this.el = {
       start: $('#start'), startBtn: $('#startBtn'), board: $('#board'), practice: $('#practice'), practiceTime: $('#practiceTime'), tryBtn: $('#tryBtn'),
       splash: $('#splash'), splashTitle: $('#splash b'), splashText: $('#splash p'),
@@ -87,8 +86,6 @@ export class Flow {
     this.steady.reset();
     this.ui.say(null);
     this.marks = [];
-    this.pick = null;
-    this.pickT = -0.8;
     if (screen === 'home') {
       this.game = null;
       this.rest = 0.3;
@@ -98,9 +95,8 @@ export class Flow {
       this.refresh();
     } else if (screen === 'practice') {
       this.tried.clear();
-      this.passed = null;
       this.ui.markTried(this.tried);
-      this.flash('연습 시간이에요', '왼쪽 그림의 손 모양을 따라 해 보세요', 2.4);
+      this.flash('연습 시간이에요', '아래 손 모양을 골라 따라 해 보세요', 2.4);
       this.drawPractice();
     } else if (screen === 'count') {
       engine.halt();
@@ -119,7 +115,7 @@ export class Flow {
     this.t += dt;
     const s = this.screen;
     if (s === 'home') this.opening || this.runDemo(dt);
-    else if (s === 'practice') this.runPractice(dt);
+    else if (s === 'practice') this.runPractice();
     else if (s === 'count') this.runCount();
     else if (s === 'quiz') this.runQuiz(dt);
     else if (s === 'result' && this.t > LEAVE_SEC) this.go('home');
@@ -136,7 +132,6 @@ export class Flow {
     if (this.screen === 'practice') {
       this.tried.add(id);
       this.ui.markTried(this.tried);
-      if (id === this.pick) this.dropPick('성공!', 0.3);
     }
     if (this.screen === 'quiz' && this.game.open && id === this.game.target) {
       this.game.pass();
@@ -163,17 +158,16 @@ export class Flow {
     if (quiz && !g.open) return g.missed.includes(g.times.length - 1) && !g.done ? { kind: 'do', text: '괜찮아요, 다음 손 모양!', now: true } : null;
     const left = PRACTICE_SEC - this.t;
     if (practice && left < 10 && left > 7) return { kind: 'go', text: '곧 도전이 시작돼요!', now: true };
-    const target = quiz ? g.target : this.pick, { hands, face, size } = v;
-    if (target) {
-      if (!hands.length) return { kind: 'fix', text: nextStep(target, hands).text, wait: this.steady.shown ? 0.8 : 0.2 };
+    const { hands, face, size } = v;
+    if (quiz || practice) {
+      if (!hands.length) return { kind: 'fix', text: quiz ? nextStep(g.target, hands).text : '손을 카메라에 보여 주세요', wait: this.steady.shown ? 0.8 : 0.2 };
       if (Math.max(...hands.map((h) => h.hsS)) < size.h * SMALL_HAND) return { kind: 'fix', text: '카메라에 조금 더 가까이 와요', wait: 0.8 };
     }
-    const tip = (quiz ? null : advise(hands, face, target)) || (target && nextStep(target, hands, face)); // 연습에서는 하려는 것에 가장 가까운 술식을 먼저
-    if (tip && !tip.far && (!quiz || g.t > 1)) {
-      const mine = tip.id === target; // 권한 것(도전에서는 나온 것) — 다른 술식이면 이름을 함께, 조금 더 지켜본 뒤에
-      return { kind: 'fix', id: tip.id, name: mine ? '' : byId[tip.id].name, text: tip.text, marks: tip.marks, wait: quiz ? 0.3 : mine ? 0.6 : 1.2 };
-    }
-    return target ? { kind: 'do', id: target, text: byId[target].how } : null;
+    // 연습에서는 무엇을 하라고 정해 주지 않고, 하고 있는 손 모양에 가장 가까운 술식을 이름과 함께 짚어 줌
+    const tip = quiz ? nextStep(g.target, hands, face) : advise(hands, face);
+    if (tip && !tip.far && (!quiz || g.t > 1)) return { kind: 'fix', id: tip.id, name: quiz ? '' : byId[tip.id].name, text: tip.text, marks: tip.marks, wait: quiz ? 0.3 : 0.8 };
+    if (quiz) return { kind: 'do', id: g.target, text: byId[g.target].how };
+    return practice ? { kind: 'do', text: this.tried.size ? '다른 손 모양도 해 보세요' : '아래 손 모양을 따라 해 보세요', wait: 0.6 } : null;
   }
 
   /** 화면 가운데에 잠깐 크게(새 화면이 무엇인지). title 이 null 이면 걷음 */
@@ -220,29 +214,9 @@ export class Flow {
   }
 
   // ---------- 연습 ----------
-  runPractice(dt) {
+  runPractice() {
     this.drawPractice();
-    if (!this.engine.idle()) return; // 펼치던 기술은 끝까지 보고
-    if (this.t >= PRACTICE_SEC) return this.go('count');
-    this.pickT += dt;
-    if (!this.pick) {
-      if (this.pickT < 0) return;
-      const id = PICKS.find((x) => !this.tried.has(x) && x !== this.passed) ?? PICKS[Math.floor(Math.random() * PICKS.length)];
-      if (!this.showCard(id)) return;
-      this.pick = id;
-      this.pickT = 0;
-    } else if (this.pickT > PICK_SEC) {
-      this.passed = this.pick;
-      this.dropPick('다른 것도 해 봐요', 1.4);
-    }
-  }
-
-  /** 권하던 카드를 거둠. rest 초 뒤에 다음 것 */
-  dropPick(text, rest) {
-    this.el.cardTime.textContent = text;
-    this.el.card.classList.add('out');
-    this.pick = null;
-    this.pickT = -rest;
+    if (this.t >= PRACTICE_SEC && this.engine.idle()) this.go('count'); // 펼치던 기술은 끝까지 보고 넘어감
   }
 
   drawPractice() {
@@ -270,23 +244,7 @@ export class Flow {
     if (this.audio.ready) this.audio.tick({ freq: 900, gain: 0.5 });
   }
 
-  // ---------- 손 모양 카드 · 도전 ----------
-  /** 손 모양 한 장을 크게 냄. 그림이 아직 안 왔으면 내지 않고 false */
-  showCard(id) {
-    const { el } = this, pic = this.pics.get(id);
-    if (!pic?.complete) return false;
-    el.card.style.setProperty('--accent', accentOf(id));
-    el.cardImg.replaceWith(pic);
-    el.cardImg = pic;
-    el.cardName.textContent = byId[id].name;
-    el.cardTime.textContent = '';
-    el.card.classList.remove('out');
-    void el.card.offsetWidth;
-    el.card.classList.add('in');
-    if (this.audio.ready) this.audio.whoosh(0.3, { gain: 0.35, from: 500, to: 2600 });
-    return true;
-  }
-
+  // ---------- 도전 ----------
   runQuiz(dt) {
     const g = this.game;
     if (g.open) {
@@ -301,9 +259,19 @@ export class Flow {
     this.wait -= dt;
     if (this.wait > 0) return;
     if (g.done) return this.go('result');
-    if (!this.showCard(g.target)) return; // 그림이 다 온 다음에 카드를 내고 시계를 시작
+    const { el } = this, id = g.target, pic = this.pics.get(id);
+    if (!pic.complete) return; // 그림이 다 온 다음에 카드를 내고 시계를 시작
     g.show();
-    this.el.marks.children[g.times.length].className = 'now';
+    el.marks.children[g.times.length].className = 'now';
+    el.card.style.setProperty('--accent', accentOf(id));
+    el.cardImg.replaceWith(pic);
+    el.cardImg = pic;
+    el.cardName.textContent = byId[id].name;
+    el.cardTime.textContent = '';
+    el.card.classList.remove('out');
+    void el.card.offsetWidth;
+    el.card.classList.add('in');
+    if (this.audio.ready) this.audio.whoosh(0.3, { gain: 0.35, from: 500, to: 2600 });
   }
 
   closeCard(text, ok) {

@@ -99,14 +99,14 @@ try {
   await shot('연습_처음');
   check((await text('#practiceTime')).startsWith('1:'), '연습 시계 ' + (await text('#practiceTime')));
   await step(2.4);
-  check((await say())[1] === '두 손을 카메라에 보여 주세요', '손이 안 보이면 보여 달라고 함');
-  check((await p.run('__jutsu.flow.pick')) === 'purple' && (await text('#cardName')).startsWith('허식'), '따라 할 손 모양을 한 장 권함');
+  check((await say())[1] === '손을 카메라에 보여 주세요', '손이 안 보이면 보여 달라고 함');
+  check(!(await seen('#card')), '연습에서는 옆에 카드를 띄우지 않음');
   await hands("m.sceneHands('idleRelaxed')");
   await step(1.6);
-  check((await say())[1] === '두 손 모두 검지만 세워요', '쉬는 손이면 어떻게 하는지: ' + (await say())[1]);
+  check((await say())[1] === '아래 손 모양을 따라 해 보세요', '쉬는 손이면: ' + (await say())[1]);
   await hands("[m.placeHand({ pose: 'point', side: 'Right', cx: 0.72, cy: 0.62, roll: -8 }), m.placeHand({ pose: 'vee', side: 'Left', cx: 0.28, cy: 0.62, roll: 8 })]");
   await step(1.6);
-  check((await say()).join() === 'fix,왼쪽 손 중지를 접어요' && (await p.run('__jutsu.flow.marks.map((m) => m.f).join()')) === 'middle', '틀린 손가락을 글과 손 위에 표시: ' + (await say())[1]);
+  check((await say()).join() === 'fix,왼쪽 손 중지를 접어요' && (await p.run('__jutsu.flow.marks.map((m) => m.f).join()')) === 'middle' && (await text('#sayName')) === '허식 ‘자’', '하려는 기술의 이름과 틀린 손가락을 글과 손 위에 표시: ' + (await say())[1]);
   await shot('연습_고칠것');
   await p.run("__jutsu.scene('rasengan')");
   await until("__jutsu.state().mode === 'casting'", 4, '연습에서 손 모양으로 발동');

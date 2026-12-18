@@ -104,18 +104,20 @@ test('많이 다르면 far — 낱낱이 고쳐 주는 대신 손 모양을 먼�
 test('연습: 거의 맞는 술식만 짚어 주고, 편하게 든 손 · 주먹에는 끼어들지 않음', () => {
   const tip = advise(see('idleVee'));
   assert.deepEqual([tip.id, tip.text], ['void', '검지와 중지를 꼬아요']);
-  // 권한 것이 한 손 술식이면, 쉬는 손이 함께 보여도 두 손 술식 이야기로 새지 않음
-  const rest = [placeHand({ pose: 'vee', side: 'Right', cx: 0.75, cy: 0.6 }), placeHand({ pose: 'fist', side: 'Left', cx: 0.25, cy: 0.8 })].map((h) => describeHand(h, map)).sort((a, b) => a.palm.x - b.palm.x);
-  assert.deepEqual([advise(rest, MOUTH, 'void').id, advise(rest, MOUTH, 'void').text], ['void', '오른쪽 손 검지와 중지를 꼬아요']);
+  // 다른 손이 쉬고 있어도(주먹 · 늘어뜨린 손) 한 손 술식을 알아봄. 두 손 다 브이면 두 손 술식으로 봄
+  const pair = (a, b, opt = {}) => [placeHand({ pose: a, side: 'Right', cx: 0.75, cy: 0.6 }), placeHand({ pose: b, side: 'Left', cx: 0.25, cy: 0.7, ...opt })].map((h) => describeHand(h, map)).sort((p, q) => p.palm.x - q.palm.x);
+  for (const other of [pair('vee', 'fist'), pair('vee', 'relaxed', { roll: 180 })]) assert.deepEqual([advise(other, MOUTH).id, advise(other, MOUTH).text], ['void', '오른쪽 손 검지와 중지를 꼬아요']);
+  assert.equal(advise(pair('vee', 'vee'), MOUTH)?.id, 'clone');
   const cl = see('clone');
   cl[0].ext.ring = 1;
   assert.deepEqual([advise(cl).id, advise(cl).text], ['clone', '왼쪽 손 약지를 접어요']);
-  // 「두 손을 보여 주세요」를 보고 그냥 편 두 손바닥: 다른 술식 이야기를 꺼내지 않고, 권한 것을 어떻게 하는지부터
-  for (const gap of [0.1, 0.15, 0.2]) {
-    const palms = [placeHand({ pose: 'open', side: 'Right', cx: 0.5 + gap, cy: 0.6 }), placeHand({ pose: 'open', side: 'Left', cx: 0.5 - gap, cy: 0.6 })].map((h) => describeHand(h, map)).sort((a, b) => a.palm.x - b.palm.x);
-    assert.equal(advise(palms, MOUTH, 'purple'), null, advise(palms, MOUTH, 'purple')?.id);
-    assert.equal(nextStep('purple', palms, MOUTH).far, true);
+  // 그냥 편 두 손바닥은 가장 쉬운 자폐원돈과로 이끎
+  for (const gap of [0.16, 0.24]) {
+    const palms = [0.5 - gap / 2, 0.5 + gap / 2].map((cx, i) => describeHand(placeHand({ pose: 'open', side: i ? 'Right' : 'Left', cx, cy: 0.6 }), map)).sort((a, b) => a.palm.x - b.palm.x);
+    assert.deepEqual([advise(palms, MOUTH)?.id, advise(palms, MOUTH)?.text], ['perfection', '두 손을 더 넓게 벌려요']);
   }
+  // 주먹이나 가리키는 손 하나로 치도리 · 화둔 이야기를 꺼내지 않음
+  assert.notEqual(advise(pair('open', 'fist'), MOUTH)?.id, 'chidori');
   for (const s of ['release', 'idleOpen', 'idleRelaxed', 'idlePoint']) assert.equal(advise(see(s), MOUTH), null, s + ' → ' + advise(see(s), MOUTH)?.text);
 });
 

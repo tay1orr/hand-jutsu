@@ -13,14 +13,13 @@ const far = (x, a, b) => smooth(a, b, x);
 const dot = (p, q) => p.x * q.x + p.y * q.y;
 
 // 맞아야 하는 것 하나: { v 맞은 정도 0~1, h 손, f 손가락, act 할 일 } 또는 { v, text 할 말, h, fingers 함께 표시할 손가락 }
-// core: 이것도 안 되어 있으면 그 술식을 하는 중이 아닌 것 — 그냥 손바닥을 펴 보인 사람에게 다른 술식 이야기를 꺼내지 않게
+// core: 이것도 안 되어 있으면 그 술식을 하는 중이 아닌 것(연습에서 먼저 말을 걸지 않음)
 const finger = (h, f, act, v = act === UP ? h.ext[f] : 1 - h.ext[f]) => ({ v, h, f, act });
 const want = (h, up) => FOUR.map((f) => finger(h, f, up.includes(f) ? UP : DOWN));
 const all = (h) => want(h, FOUR);
 const fist = (h) => FOUR.map((f) => finger(h, f, DOWN, smooth(0.55, 0.8, 1 - h.ext[f])));
 const open = (h) => ({ v: spread(h), text: '손가락을 모두 활짝 펴요', h, fingers: FOUR.filter((f) => h.ext[f] < 0.6) });
 const say = (v, text, h = null) => ({ v, text, h });
-const core = (part) => ({ ...part, core: true });
 const level = (a, b, hs, lo, hi) => say(near(Math.abs(a.palm.y - b.palm.y) / hs, lo, hi), '두 손 높이를 맞춰요');
 const mean = (parts) => parts.reduce((s, p) => s + p.v, 0) / parts.length;
 const closest = (...ways) => ways.reduce((a, b) => (mean(b) > mean(a) ? b : a)); // 더 가까운 쪽 손 배치로 봄
@@ -29,7 +28,7 @@ const closest = (...ways) => ways.reduce((a, b) => (mean(b) > mean(a) ? b : a));
 const lone = (H, hs) => (H.length > 1 ? [say(gap(H[0], H[1], hs) < 2.6 ? 0 : 1, '한 손만 들어요')] : []);
 const voidHand = (h) => [...want(h, ['index', 'middle']), say(Math.max(h.imTouch, h.cross), '검지와 중지를 꼬아요', h)];
 const ringHand = (h, face) => [
-  core(say(h.pinch, '엄지와 검지로 동그라미를 만들어요', h)),
+  { ...say(h.pinch, '엄지와 검지로 동그라미를 만들어요', h), core: true },
   finger(h, 'middle', DOWN),
   finger(h, 'ring', DOWN),
   face ? say(near(d2(h.pinchPoint, face.mouth) / h.hsS, 1.2, 2.2), '손을 입 앞으로 가져가요', h) : say(0, '얼굴이 보이게 서요'),
@@ -38,7 +37,7 @@ const bow = (O, F, hs) => [...all(O), ...fist(F), say(far(d2(F.palm, O.wrist) / 
 const grab = (G, O, hs) => [
   ...fist(G),
   say(near(O.fist, 0.7, 0.9), '잡힌 손은 펴요'),
-  core(say(near(d2(G.palm, O.wrist) / hs, 0.8, 1.5), '쥔 손으로 다른 손의 손목을 잡아요')),
+  { ...say(near(d2(G.palm, O.wrist) / hs, 0.8, 1.5), '쥔 손으로 다른 손의 손목을 잡아요'), core: true },
   say(1 - O.pinch, '엄지와 검지를 떼어요', O),
 ];
 const cross = (S, T, hs) => [
@@ -57,7 +56,7 @@ const RULES = {
   garden: {
     hands: 2,
     parts: ([a, b], hs) => [
-      ...all(a), ...all(b), core(say(near(d2(a.tip.thumb, b.tip.thumb) / hs, 0.8, 1.7), '엄지끼리 걸어요')), level(a, b, hs, 1, 2), core(say(smooth(0.15, 0.45, outward(a, b)), '손가락을 양옆으로 벌려요')),
+      ...all(a), ...all(b), say(near(d2(a.tip.thumb, b.tip.thumb) / hs, 0.8, 1.7), '엄지끼리 걸어요'), level(a, b, hs, 1, 2), { ...say(smooth(0.15, 0.45, outward(a, b)), '손가락을 양옆으로 벌려요'), core: true },
     ],
   },
   perfection: {
@@ -65,7 +64,7 @@ const RULES = {
     parts: ([a, b], hs) => [
       open(a), open(b),
       ...[a, b].map((h) => say(smooth(0, 0.4, -h.dir.middle.y), '손끝이 위로 가게 들어요', h)),
-      core(say(far(gap(a, b, hs), 2.2, 2.9), '두 손을 더 넓게 벌려요')),
+      say(far(gap(a, b, hs), 2.2, 2.9), '두 손을 더 넓게 벌려요'),
       say(Math.max(Math.min(a.ext.thumb, b.ext.thumb), far(gap(a, b, hs), 3, 3.5)), '두 손을 더 넓게 벌려요'),
       level(a, b, hs, 1.8, 3),
     ],
@@ -87,7 +86,7 @@ const RULES = {
       return [
         ...all(L),
         say(near(U.fist, 0.7, 0.9), '위 손도 펴요'),
-        core(say(near(Math.abs(L.palm.x - U.palm.x) / hs, 0.9, 1.6), '한 손을 다른 손 위로 가져가요')),
+        say(near(Math.abs(L.palm.x - U.palm.x) / hs, 0.9, 1.6), '한 손을 다른 손 위로 가져가요'),
         say(far(dy, 0.6, 1.1), '위 손을 조금 더 들어요'),
         say(near(dy, 3.2, 4.2), '두 손을 더 가까이 모아요'),
         say(1 - apart(U, L), '손가락을 옆으로 눕혀요'),
@@ -115,7 +114,7 @@ const RULES = {
         say(smooth(0.2, 0.6, D.dir.middle.y), '아래 손은 손끝이 아래로 가게 돌려요'),
         say(smooth(0.2, 0.6, -U.dir.middle.y), '위 손은 손끝이 위로 가게 세워요'),
         say(far((D.palm.y - U.palm.y) / hs, 0.3, 0.8), '한 손은 위, 한 손은 아래로 벌려요'),
-        core(say(near(d2(U.wrist, D.wrist) / hs, 1, 1.8), '두 손목을 붙여요')),
+        say(near(d2(U.wrist, D.wrist) / hs, 1, 1.8), '두 손목을 붙여요'),
       ];
     },
   },
@@ -153,23 +152,22 @@ export function nextStep(id, hands, face = null) {
   return bad.length ? { id, text: tell(bad, H), marks: marksOf(bad, hands), far: bad.length / parts.length > 0.5 } : null;
 }
 
-/**
- * 정해진 술식 없이 손을 움직일 때(연습): 거의 맞는 술식이 있으면 그것과 할 말. 이미 맞거나 너무 멀면 null
- * @param {string|null} prefer 화면에서 권하고 있는 술식(비슷하게 가까우면 이것으로 봄)
- */
-export function advise(hands, face = null, prefer = null) {
-  const H = seen(hands).filter((h) => !h.covered);
-  if (!H.length || H.every((h) => h.fist > 0.7) || H.every((h) => (h.raw[9].y - h.raw[0].y) / h.hsS > 0.5)) return null; // 주먹 · 늘어뜨린 손(손목이 위)은 쉬는 손
-  const two = H.length >= 2, hs = sizeOf(H);
+const resting = (h) => h.fist > 0.7 || (h.raw[9].y - h.raw[0].y) / h.hsS > 0.5; // 주먹 · 늘어뜨린 손(손목이 위)
+
+/** 정해진 술식 없이 손을 움직일 때(연습): 거의 맞는 술식이 있으면 그것과 할 말. 이미 맞거나 너무 멀면 null */
+export function advise(hands, face = null) {
+  const H = seen(hands).filter((h) => !h.covered), busy = H.filter((h) => !resting(h)).length;
+  if (!busy) return null;
+  const hs = sizeOf(H);
   let best = null;
   for (const [id, r] of Object.entries(RULES)) {
-    if ((r.hands !== (two ? 2 : 1) && !(two && id === prefer)) || (id === 'fireball' && !face)) continue; // 권한 것이 한 손 술식이면 쉬는 손이 함께 보여도 봄
+    const one = r.hands === 1;
+    if (one ? busy !== 1 : H.length < 2) continue; // 한 손 술식은 다른 손이 쉬고 있을 때만
     const parts = r.parts(H, hs, face), bad = parts.filter((p) => p.v < OK);
     if (!bad.length) return null; // 다 맞음 — 판정이 맡음
-    if (!two && bad.length > 1 && bad.some((p) => !p.f)) continue; // 한 손: 손가락도 모양도 틀리면 다른 걸 하는 중
-    if (id !== prefer && bad.some((p) => p.core)) continue;
-    const share = bad.length / parts.length, rank = share - (id === prefer ? 0.15 : 0);
-    if (bad.length <= (two ? 3 : 2) && share <= 0.4 && (!best || rank < best.rank)) best = { id, rank, text: tell(bad, H), marks: marksOf(bad, hands), far: false };
+    if (bad.some((p) => p.core) || (one && bad.length > 1 && bad.some((p) => !p.f))) continue; // 한 손: 손가락도 모양도 틀리면 다른 걸 하는 중
+    const share = bad.length / parts.length;
+    if (bad.length <= (one ? 2 : 3) && share <= 0.4 && (!best || share < best.share)) best = { id, share, text: tell(bad, H), marks: marksOf(bad, hands) };
   }
   return best;
 }

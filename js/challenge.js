@@ -10,8 +10,6 @@ export const LEVELS = {
   normal: ['shrine', 'rasengan', 'chidori', 'fireball'],
   hard: ['garden', 'love', 'clone', 'swell'],
 };
-// 연습에서 권하는 차례(쉬운 것부터) — 도전에서 뺀 것은 권하지도 않는다
-export const PICKS = ['purple', 'void', 'fuga', 'perfection', 'shrine', 'rasengan', 'fireball', 'chidori', 'clone', 'love', 'garden', 'swell'].filter((id) => Object.values(LEVELS).flat().includes(id));
 const PLAN = ['easy', 'easy', 'normal', 'normal', 'hard']; // 쉬운 것부터
 
 /** 사람마다 다르게 5개(모두 같은 문제면 뒤에서 구경한 사람이 유리해서) */
